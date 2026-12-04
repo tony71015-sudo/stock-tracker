@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "etf": "0050",
+  "date": "2026-12-04",
+  "kind": "actual_portfolio",
+  "verified": true,
+  "source": "https://www.moneydj.com/ETF/X/Basic/Basic0007B.xdjhtm?etfid=0050.TW",
+  "sourceType": "third_party",
+  "sourceQuality": "third_party_full_portfolio_structural_check",
+  "verificationNote": "格式及完整性檢查通過；第三方來源並非投信逐筆核對。持股變動不等於基金經理人交易。",
+  "holdings": [
+    {
+      "code": "1216",
+      "name": "統一",
+      "shares": 136980134,
+      "weight": 0.4
+    },
+    {
+      "code": "1303",
+      "name": "南亞",
+      "shares": 136260112,
+      "weight": 1.4
+    },
+    {
+      "code": "2059",
+      "name": "川湖",
+      "shares": 1518416,
+      "weight": 0.43
+    },
+    {
+      "code": "2301",
+      "name": "光寶科",
+      "shares": 54115155,
+      "weight": 0.46
+    },
+    {
+      "code": "2303",
+      "name": "聯電",
+      "shares": 322530828,
+      "weight": 1.15
+    },
+    {
+      "code": "2308",
+      "name": "台達電",
+      "shares": 53383108,
+      "weight": 2.5
+    },
+    {
+      "code": "2317",
+      "name": "鴻海",
+      "shares": 337647936,
+      "weight": 2.94
+    },
+    {
+      "code": "2327",
+      "name": "國巨*",
+      "shares": 43555364,
+      "weight": 0.65
+    },
+    {
+      "code": "2330",
+      "name": "台積電",
+      "shares": 675555551,
+      "weight": 59.57
+    },
+    {
+      "code": "2344",
+      "name": "華邦電",
+      "shares": 85577358,
+      "weight": 0.39
+    },
+    {
+      "code": "2345",
+      "name": "智邦",
+      "shares": 13886587,
+      "weight": 0.85
+    },
+    {
+      "code": "2357",
+      "name": "華碩",
+      "shares": 18663680,
+      "weight": 0.58
+    },
+    {
+      "code": "2360",
+      "name": "致茂",
+      "shares": 10192060,
+      "weight": 0.51
+    },
+    {
+      "code": "2368",
+      "name": "金像電",
+      "shares": 9625196,
+      "weight": 0.33
+    },
+    {
+      "code": "2382",
+      "name": "廣達",
+      "shares": 73148001,
+      "weight": 0.77
+    },
+    {
+      "code": "2383",
+      "name": "台光電",
+      "shares": 8029207,
+      "weight": 1.4
+    },
+    {
+      "code": "2395",
+      "name": "研華",
+      "shares": 12753595,
+      "weight": 0.31
+    },
+    {
+      "code": "2408",
+      "name": "南亞科",
+      "shares": 35691682,
+      "weight": 0.5
+    },
+    {
+      "code": "2412",
+      "name": "中華電",
+      "shares": 105601191,
+      "weight": 0.66
+    },
+    {
+      "code": "2449",
+      "name": "京元電子",
+      "shares": 31634656,
+      "weight": 0.25
+    },
+    {
+      "code": "2454",
+      "name": "聯發科",
+      "shares": 40763324,
+      "weight": 6.12
+    },
+    {
+      "code": "2603",
+      "name": "長榮",
+      "shares": 30155596,
+      "weight": 0.31
+    },
+    {
+      "code": "2880",
+      "name": "華南金",
+      "shares": 256985976,
+      "weight": 0.42
+    },
+    {
+      "code": "2881",
+      "name": "富邦金",
+      "shares": 230705373,
+      "weight": 1.17
+    },
+    {
+      "code": "2882",
+      "name": "國泰金",
+      "shares": 263816035,
+      "weight": 0.99
+    },
+    {
+      "code": "2883",
+      "name": "凱基金",
+      "shares": 435515837,
+      "weight": 0.5
+    },
+    {
+      "code": "2884",
+      "name": "玉山金",
+      "shares": 442092792,
+      "weight": 0.69
+    },
+    {
+      "code": "2885",
+      "name": "元大金",
+      "shares": 317247834,
+      "weight": 0.79
+    },
+    {
+      "code": "2886",
+      "name": "兆豐金",
+      "shares": 327093130,
+      "weight": 0.61
+    },
+    {
+      "code": "2887",
+      "name": "台新新光金",
+      "shares": 647993795,
+      "weight": 0.85
+    },
+    {
+      "code": "2890",
+      "name": "永豐金",
+      "shares": 374763181,
+      "weight": 0.58
+    },
+    {
+      "code": "2891",
+      "name": "中信金",
+      "shares": 489279953,
+      "weight": 1.21
+    },
+    {
+      "code": "2892",
+      "name": "第一金",
+      "shares": 309999314,
+      "weight": 0.46
+    },
+    {
+      "code": "3008",
+      "name": "大立光",
+      "shares": 2594911,
+      "weight": 0.45
+    },
+    {
+      "code": "3017",
+      "name": "奇鋐",
+      "shares": 8847537,
+      "weight": 0.99
+    },
+    {
+      "code": "3037",
+      "name": "欣興",
+      "shares": 36474288,
+      "weight": 1.12
+    },
+    {
+      "code": "3045",
+      "name": "台灣大",
+      "shares": 39199601,
+      "weight": 0.19
+    },
+    {
+      "code": "3231",
+      "name": "緯創",
+      "shares": 83535578,
+      "weight": 0.53
+    },
+    {
+      "code": "3443",
+      "name": "創意",
+      "shares": 2216112,
+      "weight": 0.58
+    },
+    {
+      "code": "3653",
+      "name": "健策",
+      "shares": 2406700,
+      "weight": 0.48
+    },
+    {
+      "code": "3665",
+      "name": "貿聯-KY",
+      "shares": 4945831,
+      "weight": 0.32
+    },
+    {
+      "code": "3711",
+      "name": "日月光投控",
+      "shares": 91751670,
+      "weight": 2.07
+    },
+    {
+      "code": "4904",
+      "name": "遠傳",
+      "shares": 49108527,
+      "weight": 0.2
+    },
+    {
+      "code": "4958",
+      "name": "臻鼎-KY",
+      "shares": 21844865,
+      "weight": 0.35
+    },
+    {
+      "code": "5880",
+      "name": "合庫金",
+      "shares": 297724150,
+      "weight": 0.3
+    },
+    {
+      "code": "6446",
+      "name": "藥華藥",
+      "shares": 8688028,
+      "weight": 0.42
+    },
+    {
+      "code": "6505",
+      "name": "台塑化",
+      "shares": 31926411,
+      "weight": 0.11
+    },
+    {
+      "code": "6669",
+      "name": "緯穎",
+      "shares": 8568851,
+      "weight": 0.52
+    },
+    {
+      "code": "7769",
+      "name": "鴻勁",
+      "shares": 1571851,
+      "weight": 0.21
+    },
+    {
+      "code": "8046",
+      "name": "南電",
+      "shares": 6927291,
+      "weight": 0.2
+    }
+  ]
+}
