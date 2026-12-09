@@ -16,6 +16,7 @@ on:
       - 'tools.css'
       - 'scripts/**'
       - 'data/active-etf/sources.json'
+      - 'data/index-etf/dividends/**'
       - '.github/workflows/update-institutions.yml'
   schedule:
     # GitHub Actions cron uses UTC. These run at Taiwan local 14:35, 15:00, 15:35, 16:20, 20:35 and 22:35 weekdays.
