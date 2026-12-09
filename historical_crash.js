@@ -129,8 +129,21 @@ async function renderNamedCrashes(){
  }catch(e){target.innerHTML='<p class="alert">'+esc(e.message||String(e))+'</p>';}
 }
 
+
+async function showCoverage(){
+ const t=$('crashDataCoverage');if(!t)return;
+ try{
+  await Promise.all([loadIndex(),...FUNDS.map(loadFund)]);
+  const series=[['加權指數',cache.index.rows],...FUNDS.map(c=>[c,cache.prices[c]])];
+  const fmt=n=>Number(n).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+  t.innerHTML='<div class="table-wrap"><table class="data-table"><thead><tr><th>標的</th><th>逐日行情起點</th><th>12/08收盤</th><th>最新行情日期</th><th>最新收盤</th></tr></thead><tbody>'+series.map(([name,rs])=>'<tr><td>'+esc(name)+'</td><td>'+esc(rs[0]?.date||'—')+'</td><td>'+(rs.find(r=>r.date==='2026-12-08')?fmt(rs.find(r=>r.date==='2026-12-08').close):'—')+'</td><td>'+esc(rs.at(-1)?.date||'—')+'</td><td>'+fmt(rs.at(-1)?.close)+'</td></tr>').join('')+'</tbody></table></div><p class="fine">1999年前大盤、0050上市後至2010年前的完整逐日行情仍待取得。早期股災參考點位與每日資料分開。官方公開資料範圍：<a href="https://www.twse.com.tw/zh/indices/taiex/mi-5min-hist.html" target="_blank" rel="noopener">加權指數</a>、<a href="https://accessibility.twse.com.tw/zh/trading/historical/stock-day.html" target="_blank" rel="noopener">個股日成交</a>。可另查<a href="https://www.tedc.org.tw/tedc/bank/stock/ch2.htm" target="_blank" rel="noopener">AREMOS歷史資料庫</a>，目前未匯入。</p>';
+ }catch(e){t.textContent='資料涵蓋範圍讀取失敗：'+e.message;}
+}
+
 function html(){
+ queueMicrotask(showCoverage);
  return '<section class="panel" style="margin-top:18px;padding:22px 24px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap"><div><div class="eyebrow">LONG-TERM INVESTING HISTORY</div><h2 class="panel-title">歷史股災回顧區</h2><p class="subtitle">回看台股大幅回檔的時間與跌幅，並比較不同入場日期之後實際遇到的下跌。</p></div><button class="btn" id="historyCrashRefresh">讀取最新資料</button></div>'+
+ '<section class="note-box mt16"><h3>行情更新與歷史資料涵蓋範圍</h3><div id="crashDataCoverage" aria-live="polite">讀取行情中…</div></section>'+
  '<section class="note-box mt16"><h3>指定歷史股災｜高點或低點投入</h3><p>選擇事件後，直接將高點或低點日期帶入下方持有走勢試算。1990、1995僅提供已知歷史點位的指數情境，不代表可實際買到ETF。</p><button class="btn primary" id="namedCrashRun">顯示歷史股災與投入時點</button><div id="namedCrashResult" aria-live="polite"><p class="fine">按上方按鈕載入各事件。</p></div></section>'+
  "<section class=\"note-box mt16\"><h3>選擇歷史股災投入時點，現在值多少？</h3><p>假設資產依台股加權指數收盤點數同比例變動，可分割投入全部本金，不含股息與交易費用。這是指數模擬，早期年份沒有對應的 ETF 成交紀錄。</p><label>投入日 <input type=\"date\" id=\"pathStart\" value=\"1999-01-05\" min=\"1990-02-10\"></label> <label>本金（元） <input type=\"number\" id=\"pathCapital\" value=\"100000\" min=\"1\"></label> <button class=\"btn primary\" id=\"pathRun\">查看持有走勢</button><div id=\"pathResult\" aria-live=\"polite\"></div></section>"+
  '<div class="note-box mt16"><strong>回檔事件：</strong>以證交所加權指數自 1999 年起的每日收盤價辨識非重疊回檔，列出高點日、低點日、最大跌幅、下跌期間及收復前高所需交易日。ETF 持有報酬則使用各 ETF 自身的歷史價格與配息資料；價格尚未涵蓋的年份不會外推。</div>'+
@@ -230,7 +243,7 @@ async function showHoldingPath(){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest?.('button');if(!b)return;
- if(b.id==='namedCrashRun'){renderNamedCrashes();return;} if(b.dataset.crashStart){const field=$('pathStart');if(field){field.value=b.dataset.crashStart;showHoldingPath();$('pathResult')?.scrollIntoView({behavior:'smooth',block:'nearest'});}return;} if(b.id==='pathRun'){showHoldingPath();return;}if(b.id==='historyCrashRun'||b.id==='historyCrashRefresh'){run();}if(b.id==='historyEntryRun'){runEntries();}
+ if(b.id==='namedCrashRun'){renderNamedCrashes();return;} if(b.dataset.crashStart){const field=$('pathStart');if(field){field.value=b.dataset.crashStart;showHoldingPath();$('pathResult')?.scrollIntoView({behavior:'smooth',block:'nearest'});}return;} if(b.id==='pathRun'){showHoldingPath();return;}if(b.id==='historyCrashRefresh'){cache.index=null;cache.prices={};cache.dividends={};showCoverage();renderNamedCrashes();return;}if(b.id==='historyCrashRun'){run();}if(b.id==='historyEntryRun'){runEntries();}
 });
 window.TradeCompassHistoricalCrash={html};
 })();
