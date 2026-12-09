@@ -75,10 +75,10 @@ function simulate(code,start,amount,mode){
  const divs=mode==='price'?[]:cache.dividends[code].events.slice().sort((a,b)=>a.exDate.localeCompare(b.exDate));
  const splits=splitEvents[code]||[],payments=[],series=[];
  for(const b of bars){
-  while(splitIndex<splits.length&&splits[splitIndex].date<=b.date){const e=splits[splitIndex++];if(e.date>=start)shares*=e.ratio;}
+  while(splitIndex<splits.length&&splits[splitIndex].date<=b.date){const e=splits[splitIndex++];if(e.date>buy.date)shares*=e.ratio;}
   while(divIndex<divs.length&&divs[divIndex].exDate<=b.date){
    const d=divs[divIndex++];
-   if(d.exDate>start){const value=shares*Number(d.amount);receivable+=value;divGross+=value;payments.push({...d,value,paid:false});}
+   if(d.exDate>buy.date){const value=shares*Number(d.amount);receivable+=value;divGross+=value;payments.push({...d,value,paid:false});}
   }
   for(const p of payments){if(!p.paid&&p.paymentDate<=b.date){p.paid=true;receivable-=p.value;dividendCash+=p.value;p.reinvestDate=cache.prices[code].find(x=>x.date>p.paymentDate)?.date||null;}}
   if(mode==='reinvest'){
@@ -136,7 +136,7 @@ function html(){
  '<div class="note-box mt16"><strong>回檔事件：</strong>以證交所加權指數自 1999 年起的每日收盤價辨識非重疊回檔，列出高點日、低點日、最大跌幅、下跌期間及收復前高所需交易日。ETF 持有報酬則使用各 ETF 自身的歷史價格與配息資料；價格尚未涵蓋的年份不會外推。</div>'+
  '<div class="filter-row" style="margin:16px 0"><label>投入金額（新臺幣）</label><input id="historyCrashAmount" class="field" type="number" min="1000" step="1000" value="100000" style="width:170px"><label>想查看哪些回檔？</label><select id="historyCrashThreshold" class="field"><option value="0.15" selected>15% 以上</option><option value="0.20">20% 以上</option><option value="0.25">25% 以上</option><option value="0.30">30% 以上</option><option value="max">只看歷史上跌最深的一次</option></select><label>報酬計算</label><select id="historyCrashMode" class="field"><option value="reinvest" selected>含息總報酬（配息再投入）</option><option value="cash">含息總報酬（配息留現金）</option><option value="price">純價格報酬（不含配息）</option></select><button id="historyCrashRun" class="btn primary">回顧歷次股災</button></div>'+
  '<div id="historyCrashResult" aria-live="polite"><p class="fine">按「回顧歷次股災」後，網站會讀取已發布的歷史價格與配息資料。</p></div>'+
- '<details open style="margin-top:20px;padding:16px;border:1px solid #dce8eb;border-radius:14px;background:#f9fcfc"><summary style="cursor:pointer;font-size:16px;font-weight:850">不同日期進場｜比較之後遇到的股災</summary><p class="fine">輸入最多三個進場日期，系統會以同一投入金額比較 0050 與 006208 持有至最新資料日的結果，並列出進場後最大回檔、低於本金的最大幅度及期末獲利。非交易日會順延至下一個有價格的交易日。</p>'+
+ '<details open style="margin-top:20px;padding:16px;border:1px solid #dce8eb;border-radius:14px;background:#f9fcfc"><summary style="cursor:pointer;font-size:16px;font-weight:850">不同日期進場｜比較之後遇到的股災</summary><p class="fine">輸入最多三個進場日期，系統會以同一投入金額比較加權指數（純價格模擬）、0050 與 006208 持有至各自最新資料日的結果，並列出進場後最大回檔、低於本金的最大幅度及期末獲利。非交易日會順延至下一個有價格的交易日。</p>'+
  '<div class="filter-row" style="margin:12px 0"><label>進場日 A</label><input id="historyEntryDateA" type="date" class="field"><label>進場日 B</label><input id="historyEntryDateB" type="date" class="field"><label>進場日 C</label><input id="historyEntryDateC" type="date" class="field"><button id="historyEntryRun" class="btn primary">比較進場日</button></div><div id="historyEntryResult" aria-live="polite"><p class="fine">可選股災前、下跌途中或低點附近的不同日期，觀察入場時點如何影響後續持有體驗。</p></div></details>'+
  '<div class="note-box mt16"><strong>美股比較：</strong>本版先呈現網站已有可核對資料的台灣 ETF。美股 ETF 的歷史含息資料與匯率尚未納入，因此不顯示未驗證的 SPY／QQQ 績效；加入前需確認歷史還原收盤價與匯率來源。</div>'+
  '<p class="fine" style="margin-top:14px">資料來源：證交所加權指數歷史資料、網站已發布的 ETF 每日收盤價與配息檔案。大盤指數不含配息；ETF 持有回報依可用資料計算，金額未計手續費與稅費。歷史表現不代表未來會以相同幅度或速度復原，也不構成投資建議。</p></section>';
@@ -167,6 +167,23 @@ async function run(){
   out+='</p>';target.innerHTML=out;
  }catch(e){target.innerHTML='<p class="alert">'+esc(e.message||String(e))+'</p>';}finally{if(btn)btn.disabled=false;}
 }
+
+function simulateIndexEntry(start,amount){
+ const history=cache.index?.rows||[],anchor=earlyAnchor(start);
+ if(!history.length||start>history.at(-1).date||(start<history[0].date&&!anchor))return null;
+ const bars=history.filter(r=>r.date>=start);if(!bars.length)return null;
+ const basis=anchor?anchor.close:bars[0].close,series=bars.map(r=>({date:r.date,assets:amount*r.close/basis}));
+ const assets=series.at(-1).assets;
+ return {start:anchor?anchor.date:bars[0].date,end:bars.at(-1).date,assets,profit:assets-amount,return:assets/amount-1,series,anchor};
+}
+function missingEntry(code,start){
+ const available=cache.prices[code]||[],first=available[0]?.date,last=available.at(-1)?.date,listed=code==='0050'?'2003-06-30':'2012-07-17';
+ if(start<listed)return '尚未上市（上市日 '+listed+'），不可回推ETF報酬。請參考加權指數情境。';
+ if(first&&start<first)return '已上市，但本站ETF行情自 '+first+' 起才完整提供。請參考加權指數情境。';
+ if(last&&start>last)return 'ETF行情更新至 '+last+'；所選日期尚無收盤資料，不以舊價替代。';
+ return '此日期無可核對ETF行情。';
+}
+
 async function runEntries(){
  const target=$('historyEntryResult'),btn=$('historyEntryRun');if(!target)return;
  const amount=Number($('historyCrashAmount')?.value),mode=$('historyCrashMode')?.value||'reinvest';
@@ -175,15 +192,20 @@ async function runEntries(){
  if(!dates.length||dates.some(d=>!dateOK(d))){target.innerHTML='<p class="alert">請至少輸入一個有效的進場日期。</p>';return;}
  if(btn)btn.disabled=true;target.innerHTML='<p class="fine">正在計算不同進場日期的後續回檔…</p>';
  try{
-  await Promise.all(FUNDS.map(loadFund));
-  let out='<div class="table-wrap"><table class="data-table"><thead><tr><th>輸入日期</th><th>實際模擬買入日</th><th>ETF</th><th class="num">進場後最大回檔</th><th>最大回檔區間</th><th class="num">低於本金最大幅度</th><th class="num">期末資產</th><th class="num">期末獲利</th><th class="num">總報酬率</th></tr></thead><tbody>';
-  for(const start of dates)for(const code of FUNDS){
-   const calc=simulate(code,start,amount,mode);if(!calc){out+='<tr><td>'+esc(start)+'</td><td colspan="8">無可用歷史行情</td></tr>';continue;}
+  await Promise.all([loadIndex(),...FUNDS.map(loadFund)]);
+  let out='<div class="table-wrap"><table class="data-table"><thead><tr><th>輸入日期</th><th>實際模擬買入日</th><th>標的／計算方式</th><th class="num">進場後最大回檔</th><th>最大回檔區間</th><th class="num">低於本金最大幅度</th><th class="num">期末資產</th><th class="num">期末獲利</th><th class="num">總報酬率</th></tr></thead><tbody>';
+  for(const start of dates)for(const code of ['TAIEX',...FUNDS]){
+   const isIndex=code==='TAIEX',label=isIndex?'加權指數（價格模擬）':code;
+   const calc=isIndex?simulateIndexEntry(start,amount):simulate(code,start,amount,mode);
+   if(!calc){
+    const msg=isIndex?(start<cache.index.rows[0].date?'本站逐日指數自 '+cache.index.rows[0].date+' 起；此早期日期的收盤點位未核實。可使用上方1990／1995股災高低點作為參考情境，不能當成該日實際成交。':'加權指數最新資料為 '+cache.index.rows.at(-1).date+'；所選日期尚無行情。'):missingEntry(code,start);
+    out+='<tr><td>'+esc(start)+'</td><td>—</td><td><strong>'+esc(label)+'</strong></td><td colspan="6">'+esc(msg)+'</td></tr>';continue;
+   }
    const risk=entryRisk(calc,amount),w=risk.worst;
-   out+='<tr><td>'+esc(start)+'</td><td>'+esc(calc.start)+(calc.start!==start?'（順延）':'')+'</td><td><strong>'+code+'</strong></td><td class="num">'+(w?pct(-w.drawdown):'無回檔')+'</td><td>'+(w?esc(w.peak.date)+' → '+esc(w.trough.date):'—')+'</td><td class="num">'+pct(risk.belowCost)+'</td><td class="num">'+money(calc.assets)+' 元</td><td class="num" style="color:'+(calc.profit>=0?'#087e76':'#b44050')+'">'+(calc.profit>=0?'+':'')+money(calc.profit)+' 元</td><td class="num">'+pct(calc.return)+'</td></tr>';
+   out+='<tr><td>'+esc(start)+'</td><td>'+esc(calc.start)+(calc.anchor?'（歷史參考點）':calc.start!==start?'（順延）':'')+'</td><td><strong>'+esc(label)+'</strong></td><td class="num">'+(calc.anchor?'—（早期缺資料）':calc.series.length<2?'觀察期不足':w?pct(-w.drawdown):'無回檔')+'</td><td>'+(calc.anchor||calc.series.length<2?'—':w?esc(w.peak.date)+' → '+esc(w.trough.date):'—')+'</td><td class="num">'+(calc.anchor?'—（早期缺資料）':pct(risk.belowCost))+'</td><td class="num">'+money(calc.assets)+' 元</td><td class="num" style="color:'+(calc.profit>=0?'#087e76':'#b44050')+'">'+(calc.profit>=0?'+':'')+money(calc.profit)+' 元</td><td class="num">'+pct(calc.return)+'</td></tr>';
   }
-  out+='</tbody></table></div><p class="fine">進場後最大回檔是資產曲線相對前一個持有期間高點的最大跌幅；「低於本金最大幅度」則是最低資產相對原始投入的變化，兩者意義不同。'+(mode==='price'?'目前選擇純價格報酬，不含配息。':' 配息採網站收錄的歷史事件；早於配息資料涵蓋期間的結果可能不完整。')+'</p>';
-  target.innerHTML=out;
+  out+='</tbody></table></div><p class="fine">加權指數一律為純價格模擬（不含股息），非ETF實際報酬；早期參考點缺少1999年前的每日行情，因此不提供完整回撤數字。各標的期末資料日期可能不同。進場後最大回檔是資產曲線相對前一個持有期間高點的最大跌幅；「低於本金最大幅度」則是最低資產相對原始投入的變化，兩者意義不同。'+(mode==='price'?'目前選擇純價格報酬，不含配息。':' 配息採網站收錄的歷史事件；早於配息資料涵蓋期間的結果可能不完整。')+'</p>';
+  out+='<p class="fine">最新收盤日期：加權指數 '+esc(cache.index.rows.at(-1).date)+'；0050 '+esc(cache.prices['0050'].at(-1).date)+'；006208 '+esc(cache.prices['006208'].at(-1).date)+'。</p>';target.innerHTML=out;
  }catch(e){target.innerHTML='<p class="alert">'+esc(e.message||String(e))+'</p>';}finally{if(btn)btn.disabled=false;}
 }
 async function showHoldingPath(){
