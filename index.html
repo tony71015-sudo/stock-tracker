@@ -188,7 +188,7 @@ const FinanceCore = (() => {
     }
     return items;
   }
-  function totals(transactions,quotes,date,settings=defaults,manualPrices=[]){
+  function totals(transactions,quotes,date,settings=defaults,manualPrices=[],officialPrices=[]){
     const l=ledger(transactions,date), tracks=allTrackers(transactions,quotes,settings);
     const positions=[];let cost=0,value=0,realized=0,knownCost=0,unknownCount=0;
     for (const [symbol,p] of l.positions.entries()){
@@ -203,7 +203,9 @@ const FinanceCore = (() => {
         .sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
       const lastClosing=series.slice().reverse().find(q=>Number(q.close)>0)||null;
       const useManual=!!quick && (!lastClosing || quick.date>=lastClosing.date);
-      const latest=useManual?{symbol,date:quick.date,close:Number(quick.price),manual:true}:lastClosing;
+      let latest=useManual?{symbol,date:quick.date,close:Number(quick.price),manual:true}:lastClosing;
+      const published=officialPrices.filter(q=>normSymbol(q.symbol)===symbol && validDate(q.date) && q.date<=date && q.date>=p.cycleStart && Number.isFinite(Number(q.close)) && Number(q.close)>0).sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
+      if(published&&(!latest||published.date>=latest.date))latest={symbol,date:published.date,close:Number(published.close),official:true};
       const market=latest?latest.close*p.shares:null;
       cost+=p.cost;
       if(market!==null){value+=market;knownCost+=p.cost;} else unknownCount++;
@@ -211,7 +213,7 @@ const FinanceCore = (() => {
         pnlRate:market===null||!p.cost?null:(market-p.cost)/p.cost*100});
     }
     positions.sort((a,b)=>b.cost-a.cost);
-    return {positions,cost,value,pnl:value-knownCost,realized,unknownCount,tracks};
+    return {positions,cost,value,pnl:value-knownCost,knownCost,pnlRate:knownCost>0?(value-knownCost)/knownCost*100:null,realized,unknownCount,tracks};
   }
   // Non-executable intraday assessment; never writes to daily OHLC or adjusts portfolio totals.
   function intraday(transactions,quotes,settings=defaults,input){
@@ -311,7 +313,28 @@ const genid=()=>`${Date.now().toString(36)}_${Math.random().toString(36).slice(2
 function save(){try{localStorage.setItem(STORAGE,JSON.stringify(db));persisted=true;}catch(err){persisted=false;}render();}
 function notify(msg){const el=$('#toast');if(!el)return;el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3400);}
 const nameOf=s=>{const recent=[...db.transactions].reverse().find(t=>t.symbol===s&&t.name);return recent?.name||s;};
-const holdings=()=>C.totals(db.transactions,db.quotes,asOf,db.settings,db.manualPrices);
+// Published prices are a separate, in-memory valuation layer, never saved as trades or tracking records.
+const portfolioQuotes={rows:[],status:'idle',checked:0,error:''};
+const holdings=()=>C.totals(db.transactions,db.quotes,asOf,db.settings,db.manualPrices,portfolioQuotes.rows);
+async function refreshPortfolioQuotes(force=false){
+ if(portfolioQuotes.status==='loading'||(!force&&portfolioQuotes.checked&&Date.now()-portfolioQuotes.checked<300000))return;
+ portfolioQuotes.status='loading';
+ const node=document.getElementById('portfolioQuoteStatus');if(node)node.textContent='正在讀取最新已公布收盤價…';
+ const paths=['https://raw.githubusercontent.com/tony71015-sudo/stock-tracker/main/data/market/latest.json','data/market/latest.json'];
+ const read=async path=>{const r=await fetch(path+'?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(d.schema!==1||!Array.isArray(d.items)||!d.items.length)throw Error('行情資料格式不符');return d.items.filter(q=>typeof q.code==='string'&&C.validDate(q.date)&&['TWSE','TPEX'].includes(q.market)&&Number.isFinite(q.close)&&q.close>0).map(q=>({symbol:C.normSymbol(q.code),date:q.date,close:q.close}));};
+ try{
+  const results=await Promise.allSettled(paths.map(read)),valid=results.filter(r=>r.status==='fulfilled').flatMap(r=>r.value);
+  if(!valid.length)throw Error('目前無法取得有效盤後行情');
+  const byKey=new Map();
+  for(const q of [...portfolioQuotes.rows,...valid])byKey.set(q.symbol+'|'+q.date,q);
+  portfolioQuotes.rows=[...byKey.values()];portfolioQuotes.status='ready';portfolioQuotes.error='';
+ }catch(e){portfolioQuotes.status='error';portfolioQuotes.error=String(e.message||e);}
+ finally{portfolioQuotes.checked=Date.now();if(active==='overview')render();}
+}
+document.addEventListener('click',e=>{if(e.target.closest?.('#refreshPortfolioQuotes'))refreshPortfolioQuotes(true);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&active==='overview')refreshPortfolioQuotes();});
+window.addEventListener('focus',()=>{if(active==='overview')refreshPortfolioQuotes();});
+setInterval(()=>{if(!document.hidden&&active==='overview')refreshPortfolioQuotes();},300000);
 function marginPage(){
  return '<section class="panel" style="padding:24px"><h2>上市融資查詢</h2><p>查詢大盤融資金額，或輸入上市股票名稱或代號查看個股融資資料。</p><label>股票名稱或代號 <input class="field" id="marginCode" placeholder="例如 台積電、2330；留白查大盤"></label> <label>觀察期間 <select class="field" id="marginWindow"><option value="10">10 個交易日</option><option value="20" selected>近一個月（20 個交易日）</option><option value="60">近一季（60 個交易日）</option><option value="120">近半年（120 個交易日）</option><option value="180">180 個交易日</option><option value="240">近一年（240 個交易日）</option></select></label> <button class="btn primary" id="marginRead">查詢</button><p>實際斷頭戶數、處分金額與斷頭比：證交所融資餘額日報未揭露。</p><div id="marginResults" aria-live="polite"></div></section>';
 }
@@ -408,16 +431,16 @@ function intradayPanel(){
  str+=`<div class="tip-box intraday-caution"><b>重要：</b>此為依持股成本、既有歷史高低價及你自行輸入價格產生的條件式警示，非投資建議／自動下單／即時報價。盤中瞬間跳空、滑價、買賣價差與成交成本未計入。盤中試算獨立存於目前瀏覽器 JSON 備份，不寫入「正式每日行情」或最上方持股總損益。</div></div></section>`;
  return str;
 }
-function overview(){const data=holdings();const evaluated=data.positions.filter(x=>x.latest).length;
- let s=head('PORTFOLIO OVERVIEW','我的投資總覽','跨日期買進自動合併成本；每日最高／最低價可計算警示，收盤價選填。',`<label class="filter-row"> <span class="small muted">查詢日期</span><input id="asOf" class="field date" type="date" value="${asOf}" /></label><button class="btn primary" data-action="newtrade">＋ 新增交易</button>`);
- s+=`<div class="stats">${metric('持股總成本',asMoney(data.cost),'依買賣紀錄計算，含買進手續費','accent')}${metric('已報價持股市值',asMoney(data.value),data.unknownCount?`${data.unknownCount} 檔尚無手動價格，未計入市值`:`${evaluated} 檔已納入市值`,'blue')}${metric('未實現損益',`<span class="${cls(data.pnl)}">${signed(data.pnl)} 元</span>`,data.unknownCount?'僅計有手動價格的持股；不含無報價者':'依手動價格估值，未扣未來賣出費稅','gold')}${metric('已實現損益',`<span class="${cls(data.realized)}">${signed(data.realized)} 元</span>`,'依賣出紀錄，已扣除賣出手續費與交易稅','red')}</div>`;
- s+=`<div class="valuation-banner"><div><strong>ⓘ 報價需要自行更新</strong><p>下方市值與未實現損益以各股票最後一筆、且不晚於查詢日期的手動行情或參考價估算；每檔股票會標示價格日期。<br>這不是即時報價；只輸入「參考價」不會改變移動停利停損警示。</p></div><button class="btn sm" data-nav="about">查看更新與儲存說明 →</button></div>`;
+function overview(){if(portfolioQuotes.status==='idle'||(portfolioQuotes.status!=='loading'&&Date.now()-portfolioQuotes.checked>=300000))queueMicrotask(()=>refreshPortfolioQuotes());const data=holdings();const evaluated=data.positions.filter(x=>x.latest).length;const autoCount=data.positions.filter(x=>x.latest?.official).length;
+ let s=head('PORTFOLIO OVERVIEW','我的投資總覽','自動讀取盤後收盤價，依交易紀錄合併成本，並同步更新市值、損益及報酬率。',`<label class="filter-row"> <span class="small muted">查詢日期</span><input id="asOf" class="field date" type="date" value="${asOf}" /></label><button class="btn primary" data-action="newtrade">＋ 新增交易</button>`);
+ s+=`<div class="stats">${metric('持股總成本',asMoney(data.cost),'依買賣紀錄計算，含買進手續費','accent')}${metric('已報價持股市值',asMoney(data.value),data.unknownCount?`${data.unknownCount} 檔尚無有效價格，未計入市值`:`${evaluated} 檔已納入市值`,'blue')}${metric('未實現損益',`<span class="${cls(data.pnl)}">${signed(data.pnl)} 元</span>`,data.unknownCount?'僅計有有效價格的持股；不含無報價者':'依最新有效價格估值，未扣未來賣出費稅','gold')}${metric('未實現報酬率',`<span class="${cls(data.pnlRate)}">${rate(data.pnlRate)}</span>`,'以有報價持股成本為分母','accent')}${metric('已實現損益',`<span class="${cls(data.realized)}">${signed(data.realized)} 元</span>`,'依賣出紀錄，已扣除賣出手續費與交易稅','red')}</div>`;
+ s+=`<div class="valuation-banner"><div><strong>ⓘ 自動收盤價估值</strong><p id="portfolioQuoteStatus">${portfolioQuotes.status==='error'?'更新失敗，保留已取得的價格及本機紀錄：'+E(portfolioQuotes.error):portfolioQuotes.status==='ready'?'已自動報價 '+autoCount+'／'+data.positions.length+' 檔｜最後檢查 '+new Date(portfolioQuotes.checked).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'正在準備讀取公開盤後行情…'}</p><p>開啟總覽時自動檢查，開啟期間每5分鐘檢查一次。各檔採不晚於查詢日期、持股週期內的最新有效價格；同日以正式收盤優先。非即時行情，未公布時沿用可用價格並標示日期。成本、交易紀錄及停損警示不會被自動報價修改。歷史日期若無存檔行情，仍可自行輸入參考價。</p></div><button class="btn sm primary" id="refreshPortfolioQuotes" type="button">↻ 立即更新收盤價</button></div>`;
  if(db.transactions.length && (!db.lastBackupAt || (Date.now()-Date.parse(db.lastBackupAt))/86400000>=30))s+=`<div class="notice-banner">💾 <b>備份提醒：</b>${db.lastBackupAt?'上次點選備份已超過 30 天':'尚未記錄完整 JSON 備份'}。請到「資料匯入與備份」下載檔案，確認檔案已實際儲存後再清除任何資料。 <button class="btn sm" data-nav="data">立即備份</button></div>`;
  s+=`<div class="panel"><div class="panel-head"><div><h2 class="panel-title">目前持股</h2><p class="panel-sub">截至 ${dateLabel(asOf)}・各檔顯示獨立未實現損益及最後價格日期</p></div><button class="btn sm" data-nav="transactions">全部交易紀錄 →</button></div>`;
  if(!db.transactions.length)s+=empty('開始記錄你的第一筆交易','5 月 2 日買入、5 月 3 日再加碼，到了 5 月 4 日就能看到合併後的平均成本。',`<button class="btn primary" data-action="demo">▶ 載入試用範例</button> <button class="btn" data-action="newtrade">＋ 輸入我的交易</button>`);
  else if(!data.positions.length)s+=`<div class="no-data"><strong>所選日期沒有持股</strong><p>可更換查詢日期，或新增買進交易。</p></div>`;
- else{s+=`<div class="table-wrap"><table class="data-table"><thead><tr><th>股票</th><th class="num">股數</th><th class="num">每股成本</th><th class="num">總成本</th><th class="num">估值參考價／日期</th><th class="num">未實現損益／報酬率</th><th>停損／停利警示</th><th></th></tr></thead><tbody>`;
- for(const p of data.positions){s+=`<tr><td><div class="stock-name">${E(nameOf(p.symbol))}</div><div class="stock-code">${E(p.symbol)}</div></td><td class="num">${formatShares(p.shares)}</td><td class="num strong">${num(p.avg,4)}</td><td class="num">${money(p.cost)}</td><td class="num">${p.latest?`<b>${num(p.latest.close)}</b><div class="val-secondary">${dateLabel(p.latest.date)}</div><span class="quote-chip">${p.latest.manual?'手動參考價':'每日高低收行情'}</span>`:'<span class="tag gold">待輸入價格</span>'}</td><td class="num ${cls(p.pnl)}">${p.pnl===null?'—':`<div class="val-pnl">${signed(p.pnl)} 元<span class="percent">${rate(p.pnlRate)}</span></div>`}</td><td>${p.lastTracked?pill(p.lastTracked.status):pill('尚未追蹤')}</td><td><div class="table-actions"><button class="btn sm primary" data-price="${E(p.symbol)}">更新價格</button><button class="btn sm ghost" data-inst-stock="${E(p.symbol)}">法人 ↗</button><button class="btn sm ghost" data-openstock="${E(p.symbol)}">查看 →</button></div></td></tr>`;}
+ else{s+=`<div class="table-wrap"><table class="data-table"><thead><tr><th>股票</th><th class="num">股數</th><th class="num">每股成本</th><th class="num">總成本</th><th class="num">估值參考價／日期</th><th class="num">持股市值</th><th class="num">未實現損益／報酬率</th><th>停損／停利警示</th><th></th></tr></thead><tbody>`;
+ for(const p of data.positions){s+=`<tr><td><div class="stock-name">${E(nameOf(p.symbol))}</div><div class="stock-code">${E(p.symbol)}</div></td><td class="num">${formatShares(p.shares)}</td><td class="num strong">${num(p.avg,4)}</td><td class="num">${money(p.cost)}</td><td class="num">${p.latest?`<b>${num(p.latest.close)}</b><div class="val-secondary">${dateLabel(p.latest.date)}</div><span class="quote-chip">${p.latest.official?'自動正式收盤':p.latest.manual?'手動參考價':'每日高低收行情'}</span>`:'<span class="tag gold">待取得價格</span>'}</td><td class="num">${p.market===null?'—':money(p.market)+' 元'}</td><td class="num ${cls(p.pnl)}">${p.pnl===null?'—':`<div class="val-pnl">${signed(p.pnl)} 元<span class="percent">${rate(p.pnlRate)}</span></div>`}</td><td>${p.lastTracked?pill(p.lastTracked.status):pill('尚未追蹤')}</td><td><div class="table-actions"><button class="btn sm primary" data-price="${E(p.symbol)}">更新價格</button><button class="btn sm ghost" data-inst-stock="${E(p.symbol)}">法人 ↗</button><button class="btn sm ghost" data-openstock="${E(p.symbol)}">查看 →</button></div></td></tr>`;}
  s+=`</tbody></table></div>`;}s+='</div>';
  const alertItems=data.tracks.filter(q=>q.date<=asOf && q.status.includes('觸及') && q.position.shares>0).slice(-4).reverse();
  s+=`<div class="lower-grid"><section class="panel"><div class="panel-head"><div><h2 class="panel-title">近期價格追蹤</h2><p class="panel-sub">輸入當日最高／最低價即可依策略計算警示；收盤價選填，會用於收盤報酬與回檔計算。</p></div><button class="btn sm" data-action="intrafocus">⚡ 盤中試算</button><button class="btn sm" data-action="newquote">＋ 輸入行情</button></div>`;
@@ -592,7 +615,7 @@ document.addEventListener('click',async event=>{
 
 function aboutPage(){
  let s=head('ABOUT TRADE COMPASS','版本更新與資料儲存說明','投資風控中心 Trade Compass｜功能更新、個資儲存位置、備份與清理原則。',`<button class="btn primary" data-nav="data">前往資料備份</button>`);
- s+=`<div class="docs-hero"><div class="eyebrow" style="color:#83ede0">TRADE COMPASS · VERSION 1.5.14</div><h2>投資風控中心</h2><p>集中管理台股交易成本、各檔持股未實現損益、移動停利停損與國泰證券損益試算。交易價格仍需自行更新；三大法人公開資料可由 GitHub Actions 定時抓取。無券商連線，也不會自動下單。</p><div class="chip" style="display:inline-block">網站功能更新：2026/11/21</div></div>`;
+ s+=`<div class="docs-hero"><div class="eyebrow" style="color:#83ede0">TRADE COMPASS · VERSION 1.5.14</div><h2>投資風控中心</h2><p>集中管理台股交易成本、各檔持股未實現損益、移動停利停損與國泰證券損益試算。交易成交價由使用者記錄；總覽自動讀取公開收盤價估值，三大法人公開資料由 GitHub Actions 更新。無券商連線，也不會自動下單。</p><div class="chip" style="display:inline-block">網站功能更新：2026/11/21</div></div>`;
  s+=`<div class="docs-grid">
  <section class="panel docs-card"><h3>🆕 版本更新紀錄</h3><ul><li><b>v1.5.14｜2026/11/21</b>　將投資小測驗入口改為獨立網站「透過遊戲了解指數投資」，提供書籍觀念遊戲與台股年度歷史挑戰。</li><li><b>v1.5.13｜2026/11/21</b>　桌機、平板與手機選單改為可捲動分頁清單，讓較小或較矮的螢幕也能操作最下方項目；「小測驗」按年回顧 0050 成立後至最新行情，並比較不同持有決策。</li><li><b>v1.5.12｜2026/11/21</b>　「小測驗」改為自 0050 成立後的 2003 年至最新行情年度，每年進行一次買賣／續抱決定；比較自行操作、年度買入持有與回檔加碼。為補足 ETF 上市前的比較期間，採加權股價指數作歷史代理，未計配息、費用與追蹤差異。</li><li><b>v1.5.10｜2026/11/16：</b>價格追蹤的收盤價改為選填；警示仍依平均成本、設定比例及每日最高／最低價計算。收盤價缺漏時不虛構報酬、回檔或零元估值，持倉估值沿用最近有效收盤／參考價。</li><li><b>v1.5.9｜2026/11/15：</b>同步更新網站版本歷程與資料可信度提醒；修正 00994A、00408A 來源中的「股票」分類／小計列被當作股票代號而拒絕匯入的問題。持股、現金、存款、期貨、保證金仍分項處理；是否成功開放比較，需以 GitHub Actions 實際驗證為準。</li>
 <li><b>v1.5.8｜2026/11/15：</b>加入現金／存款／期貨／保證金的分項儲存及比較機制；為 00401A、00996A、00407A、00410A 增加替代來源抓取與驗證候選流程。替代來源是否可用尚待實際驗證，不以 PCF 籃子冒充基金實際持股。</li>
@@ -607,9 +630,9 @@ function aboutPage(){
  <section class="panel docs-card"><h3>📍 資料實際存放在哪裡？</h3><p><b>存在目前使用裝置的瀏覽器 localStorage，而不是 GitHub 雲端資料庫。</b>例如在 Windows 電腦 Chrome 輸入的交易，會留在那台電腦的 Chrome 使用者設定檔中；Edge、其他電腦、手機不會自動看到。</p><p>瀏覽器關閉後通常仍會保留，但刪除網站資料、重設設定檔、無痕模式結束，或裝置故障都可能造成資料遺失。GitHub 專案是公開網頁程式，不應上傳真實交易備份。</p></section>
  <section class="panel docs-card"><h3>💾 換裝置或定期備份</h3><ol class="docs-steps"><li>在原電腦點「資料匯入與備份 → 下載完整備份（JSON）」。</li><li>確認檔案已下載並妥善存放，不要把內含交易明細的 JSON 公開在 GitHub。</li><li>在新電腦或手機開啟同一網站，點「還原 JSON」並選擇備份檔，即可轉移交易與價格資料。</li><li>建議<b>至少每月備份一次</b>，每次大量修改交易後也備份。</li></ol></section>
  <section class="panel docs-card"><h3>🧹 清除與隱私注意事項</h3><p><b>不要在個人電腦定期清除網站資料。</b>清除 localStorage 可能連買賣成本、報價及試算設定一起刪掉；定期備份才是最重要的維護。若使用公用電腦或不再使用本工具，先備份後再清除網站資料。</p><p>「清空所有資料」會移除本網站儲存的交易紀錄與價格資訊，且無法自行復原。網站程式公開不代表本機輸入的個人交易紀錄公開。</p></section>
- <section class="panel docs-card"><h3>📈 價格日期與損益計算</h3><p>「目前持股」會選取截至查詢日、且在目前持股週期內的<b>最後一筆有效價格</b>。如果同一天既有每日行情又有手動參考價，以手動參考價作為估值。個股未實現損益＝價格 × 持有股數 − 持股成本；總表是各檔已有報價的損益加總。</p><p>若未更新價格，畫面不會有即時性；請自行確認每檔股票標示的日期。未實現損益<b>未扣除未來賣出手續費與交易稅</b>。正式歷史停利停損追蹤以每日最高／最低價判斷觸線；收盤價選填並用於收盤報酬及回檔幅度。另有「盤中試算」可使用目前價格，僅為暫時警示、不會更動正式追蹤線。</p></section>
+ <section class="panel docs-card"><h3>📈 價格日期與損益計算</h3><p>「目前持股」會選取截至查詢日、且在目前持股週期內的<b>最後一筆有效價格</b>。如果同一天有正式收盤價、手動參考價與每日追蹤行情，優先採正式收盤，其次手動參考價。個股未實現損益＝價格 × 持有股數 − 持股成本；總表是各檔已有報價的損益加總。</p><p>自動讀取最近公布的盤後行情，並非即時報價；請確認每檔股票的價格日期。未實現損益<b>未扣除未來賣出手續費與交易稅</b>。正式歷史停利停損追蹤以每日最高／最低價判斷觸線；收盤價選填並用於收盤報酬及回檔幅度。另有「盤中試算」可使用目前價格，僅為暫時警示、不會更動正式追蹤線。</p></section>
  <section class="panel docs-card" style="border:1px solid #c28d43"><h3>⚠️ 資料來源與使用風險（請先閱讀）</h3><p><b>本站為個人研究與資料整理工具，不保證資料正確、完整或即時；請勿完全相信本站的數字直接下單。</b>ETF 持股可能由發行投信公開資訊、第三方平台、開源抓取器及自動解析整合，可能發生延遲、遺漏、網頁改版、重複、單位錯誤、誤判現金／期貨、停牌或成分股異動等狀況。程式格式檢查通過，<b>不等於已經投信官方逐筆核對</b>。</p><p>每次投資決策前，請至少再向<b>發行投信官方公告、臺灣證交所／櫃買中心、券商交易系統</b>等獨立來源交叉驗證日期、完整性、股數／權重、法人買賣超和市場價格。PCF 申購贖回籃子不可直接視為基金全部實際持股；兩日期部位差異也不等於基金經理人實際成交紀錄。尚未完成來源驗證的 ETF 顯示「暫時無法比較」。</p></section>
- <section class="panel docs-card"><h3>ℹ️ 使用限制</h3><p>本工具不提供買賣建議或券商同步。股票分割、現金股利、減資、配股等特殊交易不會自動調整；交易稅、券商手續費及最低收費請以實際成交回報為準。</p><p>主動式 ETF 本機持股快照存放在另一個瀏覽器 localStorage 鍵中，需到「主動式 ETF 持股異動」另外備份；不包含在交易紀錄 JSON 中。</p><p>v1.4 三大法人與盤後行情公開資料由 GitHub Actions 抓取後以 JSON 發布；僅供查詢，不會更動本機持股、價格或停損線。網站版本更新不等於個股報價自動更新。升級網頁前，建議先下載完整 JSON 備份，並保持原網站網址與同一瀏覽器設定檔，以便沿用既有資料。</p></section>
+ <section class="panel docs-card"><h3>ℹ️ 使用限制</h3><p>本工具不提供買賣建議或券商同步。股票分割、現金股利、減資、配股等特殊交易不會自動調整；交易稅、券商手續費及最低收費請以實際成交回報為準。</p><p>主動式 ETF 本機持股快照存放在另一個瀏覽器 localStorage 鍵中，需到「主動式 ETF 持股異動」另外備份；不包含在交易紀錄 JSON 中。</p><p>v1.4 三大法人與盤後行情公開資料由 GitHub Actions 抓取後以 JSON 發布；總覽自動讀取盤後行情估值，不會寫入或更動本機交易成本、手動行情與停損線。升級網頁前，建議先下載完整 JSON 備份，並保持原網站網址與同一瀏覽器設定檔，以便沿用既有資料。</p></section>
  </div>`;
  return s;
 }
@@ -625,7 +648,8 @@ async function showPageDates(page,box){
  const latest=list=>(list||[]).map(row=>row.date).filter(Boolean).sort().at(-1)||'尚無紀錄';
  const notes=[];
  if(['transactions','overview','data'].includes(page))notes.push('最近交易日 '+latest(db.transactions));
- if(['tracking','overview','data'].includes(page))notes.push('最近行情紀錄 '+latest([...(db.quotes||[]),...(db.manualPrices||[]),...(db.intradayPrices||[])]));
+ if(['tracking','overview','data'].includes(page))notes.push('最近本機行情紀錄 '+latest([...(db.quotes||[]),...(db.manualPrices||[]),...(db.intradayPrices||[])]));
+ if(page==='overview')notes.push('已讀取公開行情日 '+latest(portfolioQuotes.rows));
  if(page==='data')notes.push('最近備份 '+(db.lastBackupAt?new Date(db.lastBackupAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'尚無紀錄'));
  const fixed={quiz:'功能更新日期 2026/11/21｜新增台股歷史走勢小測驗',margin:'證交所 MI_MARGN｜每日台灣時間 21:01 預定更新',settings:'策略設定依本機儲存內容',cathay:'依輸入金額與費率即時計算',etfSim:'依投入金額與報酬率假設即時計算',about:'網站使用說明'};
  if(fixed[page])notes.push(fixed[page]);
@@ -667,7 +691,7 @@ function openPriceModal(symbol){
  const p=C.snapshot(db.transactions,symbol,asOf);
  if(!(p.shares>0)){notify('所選日期這檔股票沒有持股，請先確認查詢日期');return;}
  const current=db.manualPrices.find(x=>x.symbol===symbol&&x.date===asOf);
- $('#modalRoot').innerHTML=`<div class="modal-mask" id="modalMask"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="priceTitle"><div class="modal-head"><h2 id="priceTitle">更新 ${E(nameOf(symbol))}（${E(symbol)}）參考價</h2><button class="close" data-action="closemodal" aria-label="關閉">×</button></div><form id="priceForm"><div class="modal-body"><div class="form-grid"><div class="form-group"><label for="priceDate">價格所屬日期 *</label><input id="priceDate" class="field" type="date" required value="${asOf}" /></div><div class="form-group"><label for="priceValue">每股參考價（元）*</label><input id="priceValue" class="field" type="number" min="0.000001" step="any" placeholder="輸入實際查得的價格" required value="${current?E(current.price):''}" /></div></div><div class="tip-box mt16">此處只記錄你自行查得的「日期＋價格」，用於目前持股的市值與未實現損益；不會自動抓報價，也不會把參考價當成當日最高或最低價。如要盤中先試算停損／移動停利，可到「價格追蹤」的盤中試算區輸入目前價格；正式每日警示需要最高價與最低價；收盤價選填，若缺少則不計收盤報酬與回檔幅度。</div><div id="formError" class="alert mt16" hidden></div></div><div class="modal-foot"><button type="button" class="btn" data-action="closemodal">取消</button><button type="submit" class="btn primary">儲存參考價</button></div></form></div></div>`;
+ $('#modalRoot').innerHTML=`<div class="modal-mask" id="modalMask"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="priceTitle"><div class="modal-head"><h2 id="priceTitle">更新 ${E(nameOf(symbol))}（${E(symbol)}）參考價</h2><button class="close" data-action="closemodal" aria-label="關閉">×</button></div><form id="priceForm"><div class="modal-body"><div class="form-grid"><div class="form-group"><label for="priceDate">價格所屬日期 *</label><input id="priceDate" class="field" type="date" required value="${asOf}" /></div><div class="form-group"><label for="priceValue">每股參考價（元）*</label><input id="priceValue" class="field" type="number" min="0.000001" step="any" placeholder="輸入實際查得的價格" required value="${current?E(current.price):''}" /></div></div><div class="tip-box mt16">此處只記錄你自行查得的「日期＋價格」，用於補充沒有正式收盤價的估值；同日有正式收盤價時優先採正式收盤，不會把參考價當成當日最高或最低價。如要盤中先試算停損／移動停利，可到「價格追蹤」的盤中試算區輸入目前價格；正式每日警示需要最高價與最低價；收盤價選填，若缺少則不計收盤報酬與回檔幅度。</div><div id="formError" class="alert mt16" hidden></div></div><div class="modal-foot"><button type="button" class="btn" data-action="closemodal">取消</button><button type="submit" class="btn primary">儲存參考價</button></div></form></div></div>`;
  $('#priceForm').addEventListener('submit',e=>{e.preventDefault();const date=$('#priceDate').value,price=Number($('#priceValue').value);if(!C.validDate(date)||!Number.isFinite(price)||!(price>0)){formError('請輸入有效日期與大於零的每股價格。');return;}
   if(date>today()&&!confirm('這筆價格日期在今天之後，確定要儲存為未來日期嗎？'))return;
   const snap=C.snapshot(db.transactions,symbol,date);
