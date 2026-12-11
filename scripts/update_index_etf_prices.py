@@ -7,8 +7,10 @@ Do not interpolate quotes, and do not mistake prices for complete ETF holdings.
 """
 from __future__ import annotations
 import argparse
+import csv
 import datetime as dt
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -24,6 +26,9 @@ LISTED = {'0050': dt.date(2003, 6, 30),
 STOCK_DAY_FIRST = dt.date(2010, 1, 4)
 ROOT = Path('data/index-etf/prices')
 URL = 'https://www.twse.com.tw/exchangeReport/STOCK_DAY'
+EARLY_0050_URL = 'https://www.twse.com.tw/zh/trading/historical/stock-day-avg.html'
+EARLY_0050_LAST = dt.date(2009, 12, 31)
+EARLY_0050_COUNT = 1623
 
 
 def months(start: dt.date, end: dt.date):
@@ -95,7 +100,30 @@ def load_archive(code: str, today: dt.date):
     return rows
 
 
-def save_archive(code: str, rows: dict, errors: list, today: dt.date):
+def load_early_0050(today: dt.date):
+    """Read the verified TWSE STOCK_DAY_AVG snapshot, not the monthly averages."""
+    path = ROOT / '0050.pre2010.csv'
+    checked = {}
+    with path.open(encoding='utf-8', newline='') as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != ['etf', 'date', 'close']:
+            raise ValueError(f'Unexpected CSV columns in {path}')
+        for record in reader:
+            day = dt.date.fromisoformat(record['date'])
+            key = day.isoformat()
+            close = float(record['close'])
+            if (record['etf'] != '0050' or not LISTED['0050'] <= day <= EARLY_0050_LAST
+                    or key in checked or not math.isfinite(close) or close <= 0):
+                raise ValueError(f'Invalid or duplicate early 0050 close: {record}')
+            checked[key] = close
+    expected_months = {f'{y}-{m:02d}' for y, m in months(LISTED['0050'], EARLY_0050_LAST)}
+    if (len(checked) != EARLY_0050_COUNT or set(d[:7] for d in checked) != expected_months
+            or checked.get('2003-06-30') != 37.08 or checked.get('2009-12-31') != 56.45):
+        raise ValueError(f'Incomplete or unexpected early 0050 snapshot: {path}')
+    return {d: p for d, p in checked.items() if dt.date.fromisoformat(d) <= today}
+
+
+def save_archive(code: str, rows: dict, errors: list, today: dt.date, early_count: int = 0):
     path = ROOT / f'{code}.json'
     if not rows:
         print(f'WARNING {code}: no valid official historical prices; not writing an empty archive', flush=True)
@@ -116,11 +144,21 @@ def save_archive(code: str, rows: dict, errors: list, today: dt.date):
                'sourceUrl': URL, 'priceType': 'unadjusted_close',
                'listingDate': LISTED[code].isoformat(), 'asOf': values[-1][0],
                'rows': values}
+    early_verified = code == '0050' and early_count == EARLY_0050_COUNT
+    if early_verified:
+        payload['source'] = 'TWSE STOCK_DAY and STOCK_DAY_AVG'
+        payload['sourceSegments'] = [
+            {'source': 'TWSE STOCK_DAY_AVG', 'sourceUrl': EARLY_0050_URL,
+             'from': LISTED['0050'].isoformat(), 'through': EARLY_0050_LAST.isoformat(),
+             'rows': early_count},
+            {'source': 'TWSE STOCK_DAY', 'sourceUrl': URL,
+             'from': STOCK_DAY_FIRST.isoformat()},
+        ]
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     os.replace(tmp, path)
-    eligible = max(LISTED[code], STOCK_DAY_FIRST)
+    eligible = LISTED[code]
     target = [f'{y}-{m:02d}' for y, m in months(eligible, today)]
     present = {date[:7] for date in rows}
     missing_months = [m for m in target if m not in present]
@@ -130,10 +168,12 @@ def save_archive(code: str, rows: dict, errors: list, today: dt.date):
               'rows': len(values), 'targetMonths': len(target), 'monthsWithPrices': len(target)-len(missing_months),
               'missingMonthCount': len(missing_months), 'missingMonthExamples': missing_months[:40],
               'failedRequests': errors[:40],
-              'pre2010OfficialDataUnavailable': code == '0050',
-              'warning': ('STOCK_DAY cannot supply 0050 2003-2009 data; use a verified alternate source.'
-                          if code == '0050' else None),
+              'pre2010OfficialDataUnavailable': code == '0050' and not early_verified,
+              'warning': ('Verified 0050 2003-2009 archive is incomplete.'
+                          if code == '0050' and not early_verified else None),
               'generatedAtUTC': dt.datetime.now(dt.timezone.utc).isoformat()}
+    if early_verified:
+        status['sourceSegments'] = payload['sourceSegments']
     # Diagnostic status kept separate, so front-end price schema stays unchanged.
     diag = ROOT / f'{code}.coverage.json'
     diag.write_text(json.dumps(status, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
@@ -142,6 +182,11 @@ def save_archive(code: str, rows: dict, errors: list, today: dt.date):
 
 def run(code: str, today: dt.date, max_missing: int, pause: float, full: bool):
     rows = load_archive(code, today)
+    early_rows = load_early_0050(today) if code == '0050' else {}
+    for date, close in early_rows.items():
+        if date in rows and rows[date] != close:
+            raise ValueError(f'0050 close conflict on {date}; keeping the public archive untouched')
+        rows[date] = close
     eligible = max(LISTED[code], STOCK_DAY_FIRST)
     all_months = list(months(eligible, today))
     available = {s[:7] for s in rows}
@@ -165,7 +210,7 @@ def run(code: str, today: dt.date, max_missing: int, pause: float, full: bool):
             print('WARNING', ex, flush=True)
         if pause:
             time.sleep(pause)
-    save_archive(code, rows, failed, today)
+    save_archive(code, rows, failed, today, early_count=len(early_rows))
     return len(rows), len(failed)
 
 
