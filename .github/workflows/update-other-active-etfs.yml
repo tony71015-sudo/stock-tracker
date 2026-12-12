@@ -54,8 +54,12 @@ jobs:
           for issuer in "${issuers[@]}"; do
             echo "::group::issuer $issuer"
             echo "START $issuer $(date -u +%FT%TZ)" | tee -a issuer_results.txt
-            timeout --signal=TERM --kill-after=10s 130s python main.py "--$issuer" > "issuer_${issuer}.log" 2>&1
-            rc=$?
+            # GitHub starts Bash with -e; capture this issuer's result before continuing.
+            if timeout --signal=TERM --kill-after=10s 130s python main.py "--$issuer" > "issuer_${issuer}.log" 2>&1; then
+              rc=0
+            else
+              rc=$?
+            fi
             tail -n 12 "issuer_${issuer}.log" || true
             echo "RESULT $issuer rc=$rc $(date -u +%FT%TZ)" | tee -a issuer_results.txt
             echo "::endgroup::"
