@@ -258,6 +258,11 @@ if __name__=='__main__':
     if not update():raise SystemExit('No validated stock market data; retaining empty placeholder')
 
     try:
+        import watch11
+        watch11.update()
+    except Exception:
+        LOG.exception('V1.1 observation refresh failed')
+    try:
         import trend0050
         trend0050.update(dated_twse)
     except Exception:
