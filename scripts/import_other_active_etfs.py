@@ -15,7 +15,7 @@ import re
 import sqlite3
 import sys
 from import_ezmoney_sqlite import (select_rows, BridgeError,
-    connection, DATE_RE)
+    connection, DATE_RE, holdings_tables)
 from update_active_etf import archive_entry, read, write, BASE, LATEST, STATUS, HISTORY, CATALOG
 
 UPSTREAM = 'https://github.com/SheenArtem/TWActiveETFCrawler'
@@ -27,6 +27,15 @@ SUPPORTED = {'00980A': {'issuer': '野村', 'domain': 'nomurafunds.com.tw'}, '00
 
 # Known display names only; verified source eligibility is controlled by SUPPORTED, not catalog.
 FUND_NAMES = {'00400A': '主動國泰動能高息', '00401A': '主動摩根台灣鑫收', '00404A': '主動聯博動能50', '00405A': '主動富邦台灣龍耀', '00406A': '主動中信台灣收益', '00407A': '主動凱基台灣', '00408A': '主動第一金優股息', '00410A': '主動永豐科技趨勢', '00980A': '主動野村臺灣優選', '00982A': '主動群益台灣強棒', '00984A': '主動安聯台灣高息', '00985A': '主動野村台灣50', '00987A': '主動台新優勢成長', '00991A': '主動復華未來50', '00992A': '主動群益科技創新', '00993A': '主動安聯台灣', '00994A': '主動第一金台股優', '00995A': '主動中信台灣卓越', '00996A': '主動兆豐台灣豐收', '00999A': '主動野村臺灣高息'}
+
+# Same issuer holdings tables used for 00982A, 00987A and 00991A.
+for ticker, sibling, title in (
+    ('00415A', '00982A', '主動群益核心50'),
+    ('00416A', '00987A', '主動台新臺灣中小'),
+    ('00418A', '00991A', '主動復華台灣新星'),
+):
+    SUPPORTED[ticker] = dict(SUPPORTED[sibling])
+    FUND_NAMES[ticker] = title
 
 def convert_day(code, date, rows, now=None):
     """Validate dated equity holdings without the old 30-day ingestion cap.
@@ -147,6 +156,12 @@ def ingest(db_path:Path, today=None, max_history_days=240):
     if not isinstance(status.get('etfs'),dict):raise BridgeError('Invalid status.json')
     report={};saved_count=0
     with connection(db_path) as db:
+        # Expose future coverage gaps without trusting unknown feed formats.
+        table, columns = holdings_tables(db)
+        query = f'SELECT DISTINCT "{columns["etf_code"]}" FROM "{table}"'
+        for (ticker,) in db.execute(query):
+            if ticker not in SUPPORTED and ticker not in {'00981A','00403A','00988A'}:
+                print('::warning::Unmapped ETF in crawler database:', ticker)
         for code,meta in SUPPORTED.items():
             try:
                 rows=select_rows(db,code)
@@ -208,7 +223,7 @@ def ingest(db_path:Path, today=None, max_history_days=240):
         }
     latest['updatedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     status['checkedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
-    status['catalogCount']=len(catalog)
+    status['catalogCount']=len(set(catalog) | set(status['etfs']))
     status['updatedSources']=saved_count
     write(LATEST,latest);write(STATUS,status)
     for code, result in report.items():

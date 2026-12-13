@@ -2,7 +2,14 @@
 (function(){'use strict';
 const STORAGE='trade-compass-active-etf-snapshots-v1';
 // Official SITCA active ETF bulletin snapshot (2026-11-14); the optional custom field handles future listings.
-const catalog = [["00400A","主動國泰動能高息","股票"],["00401A","主動摩根台灣鑫收","股票"],["00402A","主動安聯美國科技","股票"],["00403A","主動統一升級50","股票"],["00404A","主動聯博動能50","股票"],["00405A","主動富邦台灣龍耀","股票"],["00406A","主動中信台灣收益","股票"],["00407A","主動凱基台灣","股票"],["00408A","主動第一金優股息","股票"],["00409A","主動復華全球50","股票"],["00410A","主動永豐科技趨勢","股票"],["00411A","主動統一前沿科技","股票"],["00412A","主動安聯亞半導體","股票"],["00415A","主動群益核心50","股票"],["00980A","主動野村臺灣優選","股票"],["00980D","主動聯博投等入息","債券"],["00981A","主動統一台股增長","股票"],["00981D","主動中信非投等債","債券"],["00982A","主動群益台灣強棒","股票"],["00982D","主動富邦動態入息","債券"],["00983A","主動中信ARK創新","股票"],["00983D","主動富邦複合收益","債券"],["00984A","主動安聯台灣高息","股票"],["00984D","主動聯博全球非投","債券"],["00985A","主動野村台灣50","股票"],["00985D","主動貝萊德優投等","債券"],["00986A","主動台新龍頭成長","股票"],["00986D","主動復華金融債息","債券"],["00987A","主動台新優勢成長","股票"],["00987D","主動統一美債量化","債券"],["00988A","主動統一全球創新","股票"],["00989A","主動摩根美國科技","股票"],["00990A","主動元大AI新經濟","股票"],["00991A","主動復華未來50","股票"],["00992A","主動群益科技創新","股票"],["00993A","主動安聯台灣","股票"],["00994A","主動第一金台股優","股票"],["00995A","主動中信台灣卓越","股票"],["00996A","主動兆豐台灣豐收","股票"],["00997A","主動群益美國增長","股票"],["00998A","主動復華金融股息","股票"],["00999A","主動野村臺灣高息","股票"]];
+const catalog = [["00400A","主動國泰動能高息","股票"],["00401A","主動摩根台灣鑫收","股票"],["00402A","主動安聯美國科技","股票"],["00403A","主動統一升級50","股票"],["00404A","主動聯博動能50","股票"],["00405A","主動富邦台灣龍耀","股票"],["00406A","主動中信台灣收益","股票"],["00407A","主動凱基台灣","股票"],["00408A","主動第一金優股息","股票"],["00409A","主動復華全球50","股票"],["00410A","主動永豐科技趨勢","股票"],["00411A","主動統一前沿科技","股票"],["00412A","主動安聯亞半導體","股票"],["00415A","主動群益核心50","股票"],["00416A","主動台新臺灣中小","股票"],["00418A","主動復華台灣新星","股票"],["00980A","主動野村臺灣優選","股票"],["00980D","主動聯博投等入息","債券"],["00981A","主動統一台股增長","股票"],["00981D","主動中信非投等債","債券"],["00982A","主動群益台灣強棒","股票"],["00982D","主動富邦動態入息","債券"],["00983A","主動中信ARK創新","股票"],["00983D","主動富邦複合收益","債券"],["00984A","主動安聯台灣高息","股票"],["00984D","主動聯博全球非投","債券"],["00985A","主動野村台灣50","股票"],["00985D","主動貝萊德優投等","債券"],["00986A","主動台新龍頭成長","股票"],["00986D","主動復華金融債息","債券"],["00987A","主動台新優勢成長","股票"],["00987D","主動統一美債量化","債券"],["00988A","主動統一全球創新","股票"],["00989A","主動摩根美國科技","股票"],["00990A","主動元大AI新經濟","股票"],["00991A","主動復華未來50","股票"],["00992A","主動群益科技創新","股票"],["00993A","主動安聯台灣","股票"],["00994A","主動第一金台股優","股票"],["00995A","主動中信台灣卓越","股票"],["00996A","主動兆豐台灣豐收","股票"],["00997A","主動群益美國增長","股票"],["00998A","主動復華金融股息","股票"],["00999A","主動野村臺灣高息","股票"]];
+function lastDay(code){
+ return [state.feedStatus?.etfs?.[code]?.date,state.indexes[code]?.dates?.[0],...(state.published?.snapshots?.[code]||[]).filter(validPublishedSnapshot).map(s=>s.date)].filter(validDate).sort().pop()||'';
+}
+function pickETF(code){
+ Object.assign(state,{code,asOfDate:'',compareDate:'',compareMode:'previous',filter:'all',search:'',searchMessage:''});
+ searchArchive(code,true);redraw();
+}
 const selectList=catalog.map(([code,name])=>[code,name]);
 const ETF_SOURCE='https://www.sitca.org.tw/ROC/SITCA_ETF/etf_bulletin.aspx';
 const state={code:'00981A',filter:'all',search:'',local:{schema:1,snapshots:{}},published:null,loading:false,loaded:false,error:'',showImport:false,stockCode:'2330',stockTerm:'',asOfDate:'',compareMode:'previous',compareDate:'',archives:{},archiveStatus:{},archiveError:{},searching:false,searchMessage:'',feedStatus:null,showFeedCatalog:false,indexes:{},cacheStats:null,cacheMessage:'',cacheAvailable:true,pendingSearch:{}};
@@ -68,14 +75,14 @@ async function fetchOfficialDay(code,date,refresh=false){
 }
 async function searchArchive(code,refresh=false){
  if(!validCode(code))return;
- if(state.archiveStatus[code]==='loading'){state.pendingSearch[code]=true;return;}
+ if(state.archiveStatus[code]==='loading'){state.pendingSearch[code]=refresh?'refresh':(state.pendingSearch[code]||'query');return;}
  state.archiveStatus[code]='loading';state.searching=true;state.archiveError[code]='';
  state.searchMessage=`正在取得 ${code} 日期索引與兩日官方完整持股…`;redraw();
  try{
   let index=!refresh?state.indexes[code]:null;
   if(!index){
    try{
-    const result=await fetch('data/active-etf/indexes/'+encodeURIComponent(code)+'.json',{cache:refresh?'no-store':'default'});
+    const result=await fetch('data/active-etf/indexes/'+encodeURIComponent(code)+'.json?t='+Date.now(),{cache:'no-store'});
     if(result.status===404){
      // Compatibility with existing v1.4.8 archives until the first successful new collector run.
      const old=await fetch('data/active-etf/history/'+encodeURIComponent(code)+'.json',{cache:'no-store'});
@@ -103,21 +110,21 @@ async function searchArchive(code,refresh=false){
   const dates=index?.dates||[];
   if(!dates.length){state.archiveStatus[code]='empty';state.searchMessage=`${code} 尚無官方完整實際持股日期，可使用手動匯入。`;return;}
   // Never substitute another day when the user explicitly selected a date.
-  const selected=state.asOfDate||dates[0];
-  const baseline=state.compareMode==='custom'?state.compareDate:dates.find(x=>x<selected);
+  const pair=choosePair(code,getSnapshots(code));
+  const selected=pair.target,baseline=pair.comparisonDate;
   const required=[selected,baseline].filter(x=>x&&dates.includes(x));
   const loaded=await Promise.all([...new Set(required)].map(x=>fetchOfficialDay(code,x,refresh)));
   state.archiveStatus[code]=loaded.some(Boolean)?'ready':'empty';
   state.searchMessage=loaded.some(Boolean)?`已取得 ${code} 的 ${loaded.filter(Boolean).length} 份指定日期持股；其他日期需要時才下載。`:`${code} 查詢日期尚無可讀取的完整持股；${state.archiveError[code]||'請確認發行投信資料是否已發布。'}`;
  }catch(e){state.archiveStatus[code]='error';state.archiveError[code]=String(e.message||e);state.searchMessage='資料讀取失敗，可檢查連線或更新紀錄。';}
- finally{state.searching=false;updateCacheStats();redraw();if(state.pendingSearch[code]){delete state.pendingSearch[code];queueMicrotask(()=>searchArchive(code));}}
+ finally{state.searching=false;updateCacheStats();redraw();if(state.pendingSearch[code]){const force=state.pendingSearch[code]==='refresh';delete state.pendingSearch[code];queueMicrotask(()=>searchArchive(code,force));}}
 }
 function availablePublicDates(code){
  return new Set([...(state.indexes[code]?.dates||[]),...[...(state.published?.snapshots?.[code]||[]),...(state.archives[code]||[])].filter(validPublishedSnapshot).map(x=>x.date)]);
 }
 function getSnapshots(code){
  const all=[...(state.published?.snapshots?.[code]||[]).map(x=>({...x,origin:'public'})),...(state.archives[code]||[]).map(x=>({...x,origin:'archive'})),...(state.local.snapshots?.[code]||[]).map(x=>({...x,origin:'local'}))];
- const map=new Map();for(const s of all){if(!validDate(s.date)||!Array.isArray(s.holdings))continue;
+ const map=new Map();for(const s of all){if(s.origin!=='local'&&(!validPublishedSnapshot(s)||(s.etf&&s.etf!==code)))continue;if(!validDate(s.date)||!Array.isArray(s.holdings))continue;
  // User-imported record takes precedence if the same date is present.
  const old=map.get(s.date);if(!old||s.origin==='local'||(s.origin==='archive'&&old.origin==='public'))map.set(s.date,s);}
  return [...map.values()].sort((a,b)=>b.date.localeCompare(a.date));
@@ -137,6 +144,13 @@ function selectSnapshots(snapshots, asOfDate, compareMode='previous', compareDat
  const gaps=validOrder?Math.round((new Date(current.date+'T12:00:00Z')-new Date(previous.date+'T12:00:00Z'))/86400000):null;
  const comparisonDate=compareMode==='custom'?compareDate:(previous?.date||'');
  return {current,previous,target,comparisonDate,validOrder,verified,gaps};
+}
+function choosePair(code,snapshots){
+ const days=[...new Set([...availablePublicDates(code),...snapshots.map(s=>s.date)])].sort().reverse();
+ const target=state.asOfDate||days[0]||'';
+ const base=state.compareMode==='custom'?state.compareDate:days.find(d=>d<target);
+ // A failed download must never turn an older cached day into the previous day.
+ return selectSnapshots(snapshots,target,'custom',base||'');
 }
 function classify(previous,current){
  if(!previous?.complete||!current?.complete)return [];
@@ -281,25 +295,27 @@ function parseMultiDateCSV(text,source,complete){
 function html(){if(!state.loaded&&!state.loading)queueMicrotask(load);
  const code=state.code,snapshots=getSnapshots(code);
  if(!state.archiveStatus[code]&&!state.searching)queueMicrotask(()=>searchArchive(code));
- const selection=selectSnapshots(snapshots,state.asOfDate,state.compareMode,state.compareDate);
+ const selection=choosePair(code,snapshots);
  const curr=selection.current,prev=selection.previous,canCompare=selection.verified;
  const changes=canCompare?classify(prev,curr):[];
+ const newest=catalog.map(([x])=>lastDay(x)).sort().pop();
+ const ordered=catalog.slice().sort(([x],[y])=>lastDay(y).localeCompare(lastDay(x))||x.localeCompare(y));
  const q=window.TradeCompassMarket?.find(code);
  if(window.TradeCompassMarket?.status==='idle')queueMicrotask(()=>window.TradeCompassMarket.load());
  let s=`<div class="head"><div><div class="eyebrow">ACTIVE ETF PORTFOLIO MONITOR</div><h1>主動式 ETF 每日持股歷史比較</h1><p class="subtitle">以基金每日實際投資組合為基準，查指定日期、前後持股與股數／權重異動；另附 ETF 與個股行情</p></div><div class="actions"><button class="btn" data-active-refresh>↻ 重新載入公開資料</button><button class="btn" data-active-export>備份持股快照</button><label class="btn upload-label">還原快照 JSON<input type="file" id="activeRestoreFile" accept=".json,application/json" hidden></label></div></div>
  <div class="notice-banner">持股異動為<b>兩個公布日期快照差異</b>，不是當天實際委託成交；申購贖回、股票拆併股與基金規模變化可能影響股數。必須確認清單完整，才會判定「清倉」。私人匯入的持股快照只保存在目前瀏覽器。</div>
  <div class="notice-banner" style="border-color:#c28d43"><b>資料使用警示：</b>本站含第三方平台及開源程式自動收集資料，可能有延遲、遺漏、單位或辨識錯誤；程式檢查通過不代表投信官方逐筆核對。請勿完全相信本站資料作為買賣依據，請先以投信官網與證交所／櫃買中心公開資訊交叉確認。股數差異不等於經理人實際成交量。</div>
- <section class="panel tc-pad"><div class="tc-searchbar"><label for="activePicker">選擇主動式 ETF</label><select class="field tc-active-select" id="activePicker" aria-label="選擇主動式 ETF"><option value="">選擇 ETF（${catalog.length} 檔）</option>${catalog.map(([x,n,k])=>`<option value="${esc(x)}" ${x===code?'selected':''}>${esc(x)}｜${esc(n)}（${esc(k)}）</option>`).join('')}</select><label for="activeCode">自行輸入代號</label><input class="field" id="activeCode" value="${esc(code)}" placeholder="例如 00982A"><button class="btn primary" data-active-select>查詢 ETF</button><button class="btn" data-active-query>按需讀取已公布持股</button><button class="btn" data-active-import-toggle>＋ 匯入官方完整持股</button></div><div class="tc-flex" style="margin-top:13px"><span class="tc-badge">官方名單 ${catalog.length} 檔（2026/11/14）</span><span class="tc-badge">目前標的：${esc(catalog.find(x=>x[0]===code)?.[1]||'自訂代號 '+code)}</span><span class="tc-badge">公開歷史快照：${availablePublicDates(code).size} 日</span><span class="tc-badge">手動匯入：${state.local.snapshots?.[code]?.length||0} 日</span></div><p class="tc-note">ETF 清單依<a href="${ETF_SOURCE}" target="_blank" rel="noopener noreferrer">投信投顧公會官方名單</a>整理；沒有兩日經驗證的完整持股時，會明確標示「暫時無法比較」。選得到代號不等於有完整持股，必須取得投信揭露的完整實際持股（PCF 籃子不一定相同）才能計算每日差異。新上市代號可在右側自行輸入。</p></section>`;
+ <section class="panel tc-pad"><div class="tc-searchbar"><label for="activePicker">選擇主動式 ETF</label><select class="field tc-active-select" id="activePicker" aria-label="選擇主動式 ETF"><option value="">選擇 ETF（${catalog.length} 檔）</option>${ordered.map(([x,n,k])=>`<option value="${esc(x)}" ${x===code?'selected':''}>${esc(x)}｜${esc(n)}（${esc(k)}） · ${esc(lastDay(x)|| (state.loaded?"暫無日期":"讀取中"))}</option>`).join('')}</select><label for="activeCode">自行輸入代號</label><input class="field" id="activeCode" value="${esc(code)}" placeholder="例如 00982A"><button class="btn primary" data-active-select>查詢 ETF</button><button class="btn" data-active-query>按需讀取已公布持股</button><button class="btn" data-active-import-toggle>＋ 匯入官方完整持股</button></div><div class="tc-flex" style="margin-top:13px"><span class="tc-badge">追蹤清單 ${catalog.length} 檔</span><span class="tc-badge">目前標的：${esc(catalog.find(x=>x[0]===code)?.[1]||'自訂代號 '+code)}</span><span class="tc-badge">公開歷史快照：${availablePublicDates(code).size} 日</span><span class="tc-badge">手動匯入：${state.local.snapshots?.[code]?.length||0} 日</span></div><p class="tc-note">ETF 清單依<a href="${ETF_SOURCE}" target="_blank" rel="noopener noreferrer">投信投顧公會官方名單</a>整理；沒有兩日經驗證的完整持股時，會明確標示「暫時無法比較」。選得到代號不等於有完整持股，必須取得投信揭露的完整實際持股（PCF 籃子不一定相同）才能計算每日差異。新上市代號可在右側自行輸入。</p></section>`;
  const feedMap=state.feedStatus?.etfs||{};
  const statusTotals={ok:0,not_configured:0,not_verified:0,error:0};
  for(const [code] of catalog){const status=feedMap[code]?.status||'not_configured';statusTotals[status]=(statusTotals[status]||0)+1;}
  const selectedFeed=feedMap[code]||{status:'not_configured',detail:'尚未配置完整官方持股來源'};
  const statusName={ok:'已有持股資料',stale:'資料較舊',not_configured:'暫時無法比較',not_verified:'暫時無法比較',error:'更新失敗'};
  const comparisonLabel=(ticker,row)=>{const days=Math.max(Number(row?.historicalDates||0),availablePublicDates(ticker).size);return days>=2?'可選兩個已保存日期比較':days===1?'只有單日資料，暫時無法比較':'暫時無法比較（沒有兩份有效持股）';};
- s+=`<section class="panel tc-pad" id="activeFeeds"><div class="tc-section-head"><div><h2 class="panel-title">42 檔主動式 ETF 實際持股／比較可用性</h2><p class="panel-sub">已有持股 ${statusTotals.ok} 檔・資料較舊 ${statusTotals.stale||0} 檔・暫不可比對 ${statusTotals.not_configured+statusTotals.not_verified} 檔・失敗 ${statusTotals.error} 檔</p></div><button class="btn sm" data-active-feeds>${state.showFeedCatalog?'收合狀態':'查看全部 42 檔'}</button></div><p class="tc-note">目前查詢 ${esc(code)}：<b>${esc(statusName[selectedFeed.status]||'待設定')}</b>。${esc(selectedFeed.detail||'最後持股日 '+(selectedFeed.date||'—'))}｜<b>${esc(comparisonLabel(code,selectedFeed))}</b>。已保存 ${Number(selectedFeed.historicalDates||0)} 份完整快照。<span class="fine">最近檢查：${esc(state.feedStatus?.checkedAt||'尚未執行')}</span></p>`;
+ s+=`<section class="panel tc-pad" id="activeFeeds"><div class="tc-section-head"><div><h2 class="panel-title">${catalog.length} 檔主動式 ETF 實際持股／比較可用性</h2><p class="panel-sub">已有持股 ${statusTotals.ok} 檔・資料較舊 ${statusTotals.stale||0} 檔・暫不可比對 ${statusTotals.not_configured+statusTotals.not_verified} 檔・失敗 ${statusTotals.error} 檔</p></div><button class="btn sm" data-active-feeds>${state.showFeedCatalog?'收合狀態':'查看全部 ${catalog.length} 檔'}</button></div><p class="tc-note">${newest?`全站主動 ETF 最新持股日 ${esc(newest)}，同日 ${ordered.filter(([x])=>lastDay(x)===newest).length} 檔。`:""}目前查詢 ${esc(code)}：${esc(lastDay(code)||"尚無公開日期")} ${lastDay(code)&&lastDay(code)<newest?"（較最新資料日早）":""} <b>${esc(statusName[selectedFeed.status]||'待設定')}</b>。${esc(selectedFeed.detail||'最後持股日 '+(selectedFeed.date||'—'))}｜<b>${esc(comparisonLabel(code,selectedFeed))}</b>。已保存 ${Number(selectedFeed.historicalDates||0)} 份完整快照。<span class="fine">最近檢查：${esc(state.feedStatus?.checkedAt||'尚未執行')}</span></p>`;
  if(state.showFeedCatalog){s+=`<div class="table-wrap"><table class="data-table"><thead><tr><th>ETF</th><th>資料狀態</th><th>比較能力</th><th>最後持股日期</th><th class="num">歷史快照</th></tr></thead><tbody>${catalog.map(([ticker,title])=>{const row=feedMap[ticker]||{};return `<tr><td><button class="btn sm ghost" data-active-feed-code="${esc(ticker)}">${esc(ticker)} ${esc(title)}</button></td><td>${esc(statusName[row.status]||'暫時無法比較')}</td><td>${esc(comparisonLabel(ticker,row))}</td><td>${esc(row.date||'—')}</td><td class="num">${fmt(row.historicalDates||0)}</td></tr>`;}).join('')}</tbody></table></div>`;}
  s+='</section>';
- s+=`<section class="panel tc-pad" id="activeCache"><div class="tc-section-head"><div><h2 class="panel-title">本機快取與容量管理</h2><p class="panel-sub">官方已驗證持股以 IndexedDB 保存；使用者的交易紀錄與手動匯入快照不受影響。</p></div><div class="actions"><button class="btn sm" data-active-cache-stats>更新容量</button><button class="btn sm danger" data-active-cache-clear>清除公開持股快取</button></div></div><div class="tc-flex"><span class="tc-badge">快取快照：${state.cacheStats?fmt(state.cacheStats.entries):'—'} 份</span><span class="tc-badge">日期索引：${state.cacheStats?fmt(state.cacheStats.indexes):'—'} 檔</span><span class="tc-badge">持股內容估計：${state.cacheStats?(state.cacheStats.bytes/1024/1024).toFixed(2)+' MiB':'—'}</span></div><p class="tc-note">${esc(state.cacheMessage||'僅按需下載所選 ETF、查詢日及比較日，已下載的官方快照可在此裝置離線重用。容量為快照 JSON 估算，不包含瀏覽器索引及其他網站資料。')}</p></section>`;
+ s+=`<section class="panel tc-pad" id="activeCache"><div class="tc-section-head"><div><h2 class="panel-title">本機快取與容量管理</h2><p class="panel-sub">通過格式檢查的持股以 IndexedDB 保存；使用者的交易紀錄與手動匯入快照不受影響。</p></div><div class="actions"><button class="btn sm" data-active-cache-stats>更新容量</button><button class="btn sm danger" data-active-cache-clear>清除公開持股快取</button></div></div><div class="tc-flex"><span class="tc-badge">快取快照：${state.cacheStats?fmt(state.cacheStats.entries):'—'} 份</span><span class="tc-badge">日期索引：${state.cacheStats?fmt(state.cacheStats.indexes):'—'} 檔</span><span class="tc-badge">持股內容估計：${state.cacheStats?(state.cacheStats.bytes/1024/1024).toFixed(2)+' MiB':'—'}</span></div><p class="tc-note">${esc(state.cacheMessage||'僅按需下載所選 ETF、查詢日及比較日，已下載的官方快照可在此裝置離線重用。容量為快照 JSON 估算，不包含瀏覽器索引及其他網站資料。')}</p></section>`;
  s+=`<div class="tc-archive-status ${state.archiveStatus[code]==='ready'?'is-ok':''}"><b>前台自動查詢：</b>${esc(state.searchMessage||'點「按需讀取已公布持股」，讀取已收集的投信官方資料。')}<br><span class="fine">${state.archiveStatus[code]==='ready'?'來源：GitHub Pages 已發布的歷史檔案；若來自開源抓取器，仍需與投信原始完整持股核對':state.archiveStatus[code]==='empty'?'此 ETF 尚無自動歸檔來源，不代表無持股':state.archiveStatus[code]==='error'?'歷史讀取失敗：'+esc(state.archiveError[code]):'只會讀取完整且有效的公開快照'}</span></div>`;
  if(state.error)s+=`<div class="tc-empty" style="margin-bottom:15px">${esc(state.error)}</div>`;
  if(state.showImport)s+=`<section class="panel tc-pad"><h2 class="panel-title">匯入 ETF 每日完整持股清單（CSV）</h2>
@@ -321,6 +337,7 @@ function html(){if(!state.loaded&&!state.loading)queueMicrotask(load);
  else{s+=`<div class="tc-note" style="margin-top:12px">${state.stockCode?'查無 '+esc(state.stockCode)+' 的有效盤後股價；請確認官方行情資料日、股票代號及 GitHub Actions 更新狀態。':'請輸入股票代號查詢。'} 未取得資料時不補假價格。</div>`;}
  s+=`</section>`;
  s+=`<section class="panel tc-pad"><div class="tc-section-head"><div><h2 class="panel-title">成分股歷史持有與異動</h2><p class="panel-sub">選擇指定交易日的持股快照，再比較前一次或自訂日期的異動。</p></div></div>
+ <div class="tc-flex"><button class="btn sm" data-active-feed-code="${esc(code)}">回到最新兩期</button><label>已公布日期 <select class="field" id="activeSavedDay"><option value="">選擇歷史日期</option>${[...availablePublicDates(code)].sort().reverse().map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('')}</select></label></div>
  <div class="tc-date-controls">
  <label>查詢持股日期<input id="activeAsOf" type="date" class="field" value="${esc(selection.target)}" aria-label="查詢持股日期"></label>
  <label>比較方式<select id="activeCompareMode" class="field"><option value="previous" ${state.compareMode==='previous'?'selected':''}>自動：前一份已保存快照</option><option value="custom" ${state.compareMode==='custom'?'selected':''}>手動：指定比較日期</option></select></label>
@@ -369,23 +386,23 @@ function importFile(file){const el=id=>document.getElementById(id);const date=el
 document.addEventListener('click',e=>{const b=e.target.closest('[data-active-cache-clear],[data-active-cache-stats],[data-active-export-comparison],[data-active-bulk-template],[data-active-feeds],[data-active-feed-code],[data-active-select],[data-active-query],[data-active-refresh],[data-active-import-toggle],[data-active-remove],[data-active-template],[data-active-export],[data-active-stock],[data-active-quote],[data-active-stock-details],[data-active-date]');if(!b)return;
  if(b.hasAttribute('data-active-cache-stats')){updateCacheStats();return;}
  if(b.hasAttribute('data-active-cache-clear')){if(!confirm('清除本裝置的官方持股快取？不會清除個人交易或手動匯入快照。'))return;(async()=>{try{await cache()?.clear();state.archives={};state.indexes={};state.archiveStatus={[state.code]:'empty'};state.cacheMessage='已清除公開持股快取，下次查詢將從網站重新取得。';await updateCacheStats();}catch(e){alert('清除快取失敗：'+e.message);}})();return;}
- if(b.hasAttribute('data-active-export-comparison')){const snaps=getSnapshots(state.code);const selected=selectSnapshots(snaps,state.asOfDate,state.compareMode,state.compareDate);if(!selected.verified)return alert('必須有兩日完整實際持股才能匯出比較');download(`${state.code}_${selected.previous.date}_vs_${selected.current.date}_holdings.csv`,comparisonCSV(state.code,selected.previous,selected.current));return;}
+ if(b.hasAttribute('data-active-export-comparison')){const snaps=getSnapshots(state.code);const selected=choosePair(state.code,snaps);if(!selected.verified)return alert('必須有兩日完整實際持股才能匯出比較');download(`${state.code}_${selected.previous.date}_vs_${selected.current.date}_holdings.csv`,comparisonCSV(state.code,selected.previous,selected.current));return;}
  if(b.hasAttribute('data-active-bulk-template')){download('主動ETF_多日期實際持股_範本.csv','\ufeffETF代號,資料日期,股票代號,股票名稱,股數,權重\r\n00981A,2026-11-09,2330,台積電,100000,8.1\r\n00981A,2026-11-09,2454,聯發科,50000,4.3\r\n00981A,2026-11-10,2330,台積電,120000,9.0\r\n00981A,2026-11-10,2454,聯發科,40000,3.5\r\n');return;}
  if(b.hasAttribute('data-active-feeds')){state.showFeedCatalog=!state.showFeedCatalog;redraw();return;}
- if(b.dataset.activeFeedCode){state.code=b.dataset.activeFeedCode;state.asOfDate='';state.compareDate='';state.searchMessage='';searchArchive(state.code);redraw();return;}
- if(b.hasAttribute('data-active-query')){state.archiveStatus[state.code]='';searchArchive(state.code,true);}
- else if(b.hasAttribute('data-active-select')){const code=compact(document.getElementById('activeCode')?.value);if(!validCode(code))return alert('請輸入正確的 ETF 股票代號');state.code=code;state.asOfDate='';state.compareDate='';state.filter='all';state.search='';state.searchMessage='';searchArchive(code);redraw();}
- else if(b.dataset.activeDate){state.asOfDate=b.dataset.activeDate;redraw();}
+ if(b.dataset.activeFeedCode){pickETF(b.dataset.activeFeedCode);return;}
+ if(b.hasAttribute('data-active-query')){searchArchive(state.code,true);}
+ else if(b.hasAttribute('data-active-select')){const code=compact(document.getElementById('activeCode')?.value);if(!validCode(code))return alert('請輸入正確的 ETF 股票代號');pickETF(code);}
+ else if(b.dataset.activeDate){state.asOfDate=b.dataset.activeDate;searchArchive(state.code);redraw();}
  else if(b.hasAttribute('data-active-stock')){state.stockCode=compact(document.getElementById('activeStockCode')?.value);redraw();}
  else if(b.dataset.activeQuote){state.stockCode=b.dataset.activeQuote;redraw();document.querySelector('#activeStockCode')?.scrollIntoView({behavior:'smooth',block:'center'});}
  else if(b.hasAttribute('data-active-stock-details')){state.stockCode=compact(document.getElementById('activeStockCode')?.value||state.stockCode);window.TradeCompassBridge?.navigate?.('stockSearch');window.TradeCompassMarket?.select?.(state.stockCode);}
- else if(b.hasAttribute('data-active-refresh')){state.published=null;state.feedStatus=null;state.loaded=false;state.archiveStatus[state.code]='';searchArchive(state.code,true);load();window.TradeCompassMarket?.load?.(true);}
+ else if(b.hasAttribute('data-active-refresh')){state.published=null;state.feedStatus=null;state.loaded=false;searchArchive(state.code,true);load();window.TradeCompassMarket?.load?.(true);}
  else if(b.hasAttribute('data-active-import-toggle')){state.showImport=!state.showImport;redraw();}
  else if(b.hasAttribute('data-active-remove')){if(!confirm('確定刪除此裝置上的 '+b.dataset.activeRemove+' 快照？'))return;state.local.snapshots[state.code]=(state.local.snapshots[state.code]||[]).filter(x=>x.date!==b.dataset.activeRemove);persist();redraw();}
  else if(b.hasAttribute('data-active-template'))download('主動ETF_完整持股CSV範本.csv','\ufeff股票代號,股票名稱,股數,權重\r\n2330,台積電,100000,10.5\r\n2454,聯發科,20000,5.2\r\n');
  else if(b.hasAttribute('data-active-export'))download('TradeCompass_主動ETF快照備份.json',JSON.stringify(state.local,null,2),'application/json');
 });
-document.addEventListener('change',e=>{if(e.target.id==='activePicker'&&e.target.value){state.code=e.target.value;state.asOfDate='';state.compareDate='';state.filter='all';state.search='';state.searchMessage='';searchArchive(state.code);redraw();return;}if(e.target.id==='activeRestoreFile'&&e.target.files?.[0]){const file=e.target.files[0];file.text().then(t=>{const j=JSON.parse(t);if(j.schema!==1||!j.snapshots||typeof j.snapshots!=='object')throw Error('不是本系統匯出的持股快照 JSON');if(!confirm('還原會取代目前瀏覽器的主動式 ETF 持股快照，確定？'))return;state.local=j;persist();redraw();alert('已還原主動式 ETF 快照');}).catch(err=>alert('還原失敗：'+err.message));e.target.value='';}if(e.target.id==='activeAsOf'){state.asOfDate=e.target.value;searchArchive(state.code);redraw();return;}if(e.target.id==='activeCompareMode'){state.compareMode=e.target.value;searchArchive(state.code);redraw();return;}if(e.target.id==='activeCompareDate'){state.compareDate=e.target.value;searchArchive(state.code);redraw();return;}if(e.target.id==='activeFilter'){state.filter=e.target.value;redraw();}if(e.target.id==='activeBulkFile'&&e.target.files?.[0]){const file=e.target.files[0];const source=document.getElementById('activeImportSource')?.value.trim();const complete=!!document.getElementById('activeComplete')?.checked;
+document.addEventListener('change',e=>{if(e.target.id==='activePicker'&&e.target.value){pickETF(e.target.value);return;}if(e.target.id==='activeRestoreFile'&&e.target.files?.[0]){const file=e.target.files[0];file.text().then(t=>{const j=JSON.parse(t);if(j.schema!==1||!j.snapshots||typeof j.snapshots!=='object')throw Error('不是本系統匯出的持股快照 JSON');if(!confirm('還原會取代目前瀏覽器的主動式 ETF 持股快照，確定？'))return;state.local=j;persist();redraw();alert('已還原主動式 ETF 快照');}).catch(err=>alert('還原失敗：'+err.message));e.target.value='';}if(e.target.id==='activeAsOf'||e.target.id==='activeSavedDay'){state.asOfDate=e.target.value;searchArchive(state.code);redraw();return;}if(e.target.id==='activeCompareMode'){state.compareMode=e.target.value;searchArchive(state.code);redraw();return;}if(e.target.id==='activeCompareDate'){state.compareDate=e.target.value;searchArchive(state.code);redraw();return;}if(e.target.id==='activeFilter'){state.filter=e.target.value;redraw();}if(e.target.id==='activeBulkFile'&&e.target.files?.[0]){const file=e.target.files[0];const source=document.getElementById('activeImportSource')?.value.trim();const complete=!!document.getElementById('activeComplete')?.checked;
  if(!source||!complete){alert('請先填寫官方實際投資組合來源，並勾選確認「完整持股」；不可用申購籃子替代。');e.target.value='';return;}
  file.text().then(t=>{const list=parseMultiDateCSV(t,source,true);if(!confirm(`即將匯入 ${list.length} 份 ETF／日期完整持股快照到此瀏覽器，確定？`))return;
  for(const s of list){const old=state.local.snapshots[s.code]||[];state.local.snapshots[s.code]=old.filter(x=>x.date!==s.date).concat(s).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,240);}
@@ -393,7 +410,7 @@ document.addEventListener('change',e=>{if(e.target.id==='activePicker'&&e.target
  if(e.target.id==='activeImportFile'&&e.target.files?.[0]){importFile(e.target.files[0]);e.target.value='';}});
 document.addEventListener('input',e=>{if(e.target.id==='activeSearch'){state.search=e.target.value;/* no rerender here; avoid input focus jumps */ const table=document.querySelector('.tc-table-scroll');if(table){for(const row of table.querySelectorAll('tbody tr'))row.hidden=!row.textContent.toLowerCase().includes(state.search.toLowerCase());}}});
 document.addEventListener('keydown',e=>{if(e.target.id==='activeStockCode'&&e.key==='Enter'){e.preventDefault();document.querySelector('[data-active-stock]')?.click();}if(e.target.id==='activeCode'&&e.key==='Enter'){e.preventDefault();document.querySelector('[data-active-select]')?.click();}});
-window.TradeCompassActiveETF={html,parseCSV,parseMultiDateCSV,classify,portfolioRows,comparisonCSV,getSnapshots,selectSnapshots,catalog,searchArchive,availablePublicDates,select(code){state.code=code;state.asOfDate='';state.compareDate='';redraw();}};
+window.TradeCompassActiveETF={html,parseCSV,parseMultiDateCSV,classify,portfolioRows,comparisonCSV,getSnapshots,selectSnapshots,catalog,searchArchive,availablePublicDates,select:pickETF};
 })();
 
 
