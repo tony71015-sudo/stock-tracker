@@ -4,7 +4,7 @@
   const BASE = 'data/institutional/';
   const PERIODS = [1, 5, 10, 20, 60];
   const RANGES = [5, 10, 20, 60];
-  const state = { status:'idle', error:'', payload:null, market:'ALL', period:1, actor: 'total', side:'buy', view:'ranking', search:'', select:'', series:{}, seriesLoading:'', seriesError:'', queryPage:0, flowStatus:'idle', flowError:'', flowData:null, flowDate:'' };
+  const state = { status:'idle', error:'', payload:null, market:'ALL', period:1, actor: 'total', side:'buy', view:'ranking', search:'', select:'', series:{}, seriesLoading:'', seriesError:'', queryPage:0, flowStatus:'idle', flowError:'', flowData:null, flowDate:'', flowDays:5 };
   const escape = text => String(text ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const fmt = x => x==null ? '—' : Number(x).toLocaleString('zh-TW', {maximumFractionDigits:0});
   const signed = x => x==null ? '—' : (Number(x)>0?'+':'') + fmt(x);
@@ -40,8 +40,8 @@
     const days = (Date.parse(currentDate+'T00:00:00Z')-Date.parse(latest+'T00:00:00Z'))/864e5;
     return days > 5;
   }
-  async function fetchJson(path) {
-    const file = BASE+path+'?v='+Date.now();
+  async function fetchJson(path,base=BASE) {
+    const file = base+path+'?v='+Date.now();
     for (const prefix of ['https://raw.githubusercontent.com/tony71015-sudo/stock-tracker/main/','']) {
       try {
         const response = await fetch(prefix+file,{cache:'no-store'});
@@ -77,9 +77,63 @@
       }
     }
   }
+  function buildIndex(data){
+    if(data?.schema!==1 || data.index!=='TAIEX' || !Array.isArray(data.rows) || !data.rows.length) throw Error('指數格式錯誤');
+    const prices=new Map();
+    let prior=null;
+    for(const [date,value] of data.rows){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<=(prior?.date||'')||!Number.isFinite(value)||value<=0)throw Error('指數資料有誤');
+      const cents=Math.round(value*100);
+      const delta=prior?cents-prior.cents:null;
+      prices.set(date,{date,cents,prevDate:prior?.date,prev:prior?.cents,delta,pct:prior?100*delta/prior.cents:null});
+      prior={date,cents};
+    }
+    return prices;
+  }
+  let indexRequest=0;
+  async function loadIndex(){
+    const id=++indexRequest;
+    state.indexStatus='loading';state.prices=new Map();
+    try{
+      const prices=buildIndex(await fetchJson('taiex.json','data/history/'));
+      if(id!==indexRequest)return;
+      state.prices=prices;state.indexStatus='ready';
+    }catch{if(id!==indexRequest)return;state.indexStatus='error';}
+    redraw();
+  }
+  const fixed2=n=>n==null?'—':n.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const movement=(n,suffix='')=>n==null?'—':(n>0?'+':'')+fixed2(n)+suffix;
+  function indexFor(rows,i){
+    const quote=state.prices?.get(rows[i].date);
+    if(!quote)return {};
+    if(rows[i+1]?.date>quote.prevDate)return {...quote,delta:null,pct:null,prev:null,prevDate:null};
+    return quote;
+  }
+  function indexSummary(rows,i){
+    const q=indexFor(rows,i), r=rows[i],net=r.actors.total.net;
+    const direction=net>0?'買超':net<0?'賣超':'買賣相抵';
+    const note=state.indexStatus==='loading'?'正在讀取加權指數…':state.indexStatus==='error'?'指數讀取失敗，可按「重新讀取」。':!q.date?'當日指數尚未收錄':q.delta==null?'缺少前一交易日收盤':'前收 '+fixed2(q.prev/100)+'（'+q.prevDate+'）';
+    const label=q.delta==null?'':('三大法人'+direction+'，大盤'+(q.delta>0?'上漲':q.delta<0?'下跌':'持平'));
+    return `<div class="inst-index"><div><span>加權指數收盤 · ${r.date}</span><strong>${q.date?fixed2(q.cents/100):'—'}</strong></div>
+      <div><span>漲跌點數</span><strong class="${signClass(q.delta)}">${movement(q.delta==null?null:q.delta/100)}</strong></div>
+      <div><span>漲跌幅</span><strong class="${signClass(q.delta)}">${movement(q.pct,'%')}</strong></div>
+      <small>${note}</small><small>${label}</small></div>`;
+  }
+  function flowHistory(rows,start){
+    const recent=rows.slice(start,start+state.flowDays);
+    return `<div class="inst-history"><div class="inst-inline"><b>法人買賣超與大盤走勢</b>
+      <select class="field" id="instFlowDays" aria-label="對照交易日數">${[5,10,20,60].map(n=>`<option value="${n}" ${n===state.flowDays?'selected':''}>近 ${n} 日</option>`).join('')}</select></div>
+      <p class="inst-note">截至 ${rows[start].date}，顯示 ${recent.length} 個交易日。金額以億元計，正值為買超，負值為賣超。點日期可查看當日明細。</p>
+      <div class="table-wrap"><table class="data-table inst-compare"><thead><tr><th>日期</th>${['加權收盤','漲跌點數','漲跌幅','外資及陸資','投信','自營商','法人合計'].map(t=>`<th class="num">${t}</th>`).join('')}</tr></thead><tbody>
+      ${recent.map((r,j)=>{
+        const q=indexFor(rows,start+j);
+        return `<tr><td><button type="button" data-inst-day="${r.date}" aria-label="查看 ${r.date} 法人明細">${r.date.slice(5).replace('-','/')}</button></td><td class="num">${q.date?fixed2(q.cents/100):'—'}</td><td class="num ${signClass(q.delta)}">${movement(q.delta==null?null:q.delta/100)}</td><td class="num ${signClass(q.delta)}">${movement(q.pct,'%')}</td>${['foreign','trust','dealer','total'].map(k=>`<td class="num ${signClass(r.actors[k].net)}">${signedBillion(r.actors[k].net)}</td>`).join('')}</tr>`;
+      }).join('')}</tbody></table></div>
+      <p class="inst-note">漲跌以<a target="_blank" rel="noopener noreferrer" href="https://www.twse.com.tw/zh/indices/taiex/mi-5min-hist.html">證交所加權指數</a>前一交易日收盤為基準。缺值顯示「—」。同日走勢僅供對照，無法單憑買賣超推算法人造成的漲跌點數。</p></div>`;
+  }
   async function loadFlow(force=false){
     if(!force && state.flowStatus!=='idle')return;
-    state.flowStatus='loading';state.flowError='';
+    loadIndex();state.flowStatus='loading';state.flowError='';
     try{const data=await fetchJson('market-flow.json');validateFlow(data);state.flowData=data;state.flowStatus='ready';}
     catch(err){state.flowStatus='error';state.flowError=String(err.message||err);}
     redraw();
@@ -98,9 +152,12 @@
     const selected=rows.find(r=>r.date===state.flowDate)||rows[0];
     const a=selected.actors;
     html+=`<div class="inst-inline"><label for="instFlowDate" class="small muted">查看日期</label><select id="instFlowDate" class="field" aria-label="大盤法人交易日期">${rows.map(r=>`<option value="${escape(r.date)}" ${selected.date===r.date?'selected':''}>${escape(r.date.replace(/-/g,'/'))}</option>`).join('')}</select></div></div>`;
-    html+=`<div class="inst-flow-cards">${[['foreign','外資及陸資'],['trust','投信'],['dealer','自營商'],['total','三大法人合計']].map(([k,label])=>`<div class="inst-flow-card"><div class="k">${label}</div><div class="v ${signClass(a[k].net)}">${signedBillion(a[k].net)} <span>億元</span></div><div class="h">${a[k].net>=0?'淨買超':'淨賣超'}</div></div>`).join('')}</div>`;
+    const start=rows.indexOf(selected);
+    html+=indexSummary(rows,start);
+    html+=`<div class="inst-flow-cards">${[['foreign','外資及陸資'],['trust','投信'],['dealer','自營商'],['total','三大法人合計']].map(([k,label])=>`<div class="inst-flow-card"><div class="k">${label}</div><div class="v ${signClass(a[k].net)}">${signedBillion(a[k].net)} <span>億元</span></div><div class="h">${a[k].net>0?'淨買超':a[k].net<0?'淨賣超':'買賣相抵'}</div></div>`).join('')}</div>`;
     html+=`<div class="table-wrap"><table class="data-table inst-flow-table"><thead><tr><th>法人分類</th><th class="num">買進（億元）</th><th class="num">賣出（億元）</th><th class="num">買賣超（億元）</th></tr></thead><tbody>${[['foreign','外資及陸資'],['trust','投信'],['dealerOwn','自營商（自行買賣）'],['dealerHedge','自營商（避險）'],['dealer','自營商合計'],['total','三大法人總計']].map(([k,label])=>`<tr><td><b>${label}</b></td><td class="num">${formatBillion(a[k].buy)}</td><td class="num">${formatBillion(a[k].sell)}</td><td class="num strong ${signClass(a[k].net)}">${signedBillion(a[k].net)}</td></tr>`).join('')}</tbody></table></div>`;
     html+=`<p class="inst-note" style="padding:0 22px 18px">資料日期：${escape(selected.date)}；最近可選 ${rows.length} 個已驗證交易日。此資料為上市集中市場之交易金額，<b>不包含上櫃市場</b>，且與下方個股法人買賣超（股）口徑不同。外資自營商不重複加總。<a href="https://www.twse.com.tw/zh/trading/foreign/bfi82u.html" target="_blank" rel="noopener noreferrer">證交所原始資料</a>。</p>`;
+    html+=flowHistory(rows,start);
     if(state.flowData.lastRunErrors?.length) html+=`<div class="inst-flow-message">最近更新有 ${state.flowData.lastRunErrors.length} 個日期抓取失敗；已取得的交易日仍可查詢，缺漏日期不會補成零。</div>`;
     return html+'</section>';
   }
@@ -269,8 +326,9 @@
     redraw();
   }
   document.addEventListener('click',event=>{
-    const b=event.target.closest('[data-inst-refresh],[data-inst-view],[data-inst-search],[data-inst-detail],[data-inst-close]');
+    const b=event.target.closest('[data-inst-day],[data-inst-refresh],[data-inst-view],[data-inst-search],[data-inst-detail],[data-inst-close]');
     if(!b)return;
+    if(b.dataset.instDay){state.flowDate=b.dataset.instDay;redraw();document.querySelector('.inst-flow-section')?.scrollIntoView({block:'start'});return;}
     if(b.hasAttribute('data-inst-refresh')) {state.series={}; loadLatest(true);loadFlow(true);}
     if(b.dataset.instView) {state.view=b.dataset.instView; state.select=''; redraw();}
     if(b.hasAttribute('data-inst-search')) {state.search=document.getElementById('instSearch')?.value.trim()||''; state.view='search'; state.select='';redraw();}
@@ -282,6 +340,7 @@
   });
   document.addEventListener('change',event=>{
     const v=event.target?.value;
+    if(event.target?.id==='instFlowDays'&&[5,10,20,60].includes(Number(v))){state.flowDays=Number(v);redraw();return;}
     if(event.target?.id==='instFlowDate'){state.flowDate=v;redraw();return;}
     if(event.target?.id==='instMarket')state.market=v;
     else if(event.target?.id==='instPeriod')state.period=Number(v);
@@ -290,5 +349,5 @@
     else return;
     state.select=''; redraw();
   });
-  window.TradeCompassInstitutional = {html,selectCode,loadLatest,_test:{validate, windowValue, forMarket, rowsForRanking, state}};
+  window.TradeCompassInstitutional = {html,selectCode,loadLatest,_test:{validate,buildIndex,indexFor,marketFlows,loadFlow, windowValue, forMarket, rowsForRanking, state}};
 })();

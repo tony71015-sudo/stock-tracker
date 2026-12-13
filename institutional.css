@@ -14,3 +14,23 @@
 .inst-flow-card .k{font-size:12px;color:#6e8195;font-weight:750}.inst-flow-card .v{font-size:22px;font-weight:850;white-space:nowrap;margin-top:9px}.inst-flow-card .v span{font-size:11px;font-weight:500;color:#899bae}.inst-flow-card .h{font-size:11px;color:#8d9eae;margin-top:5px}
 .inst-flow-table td,.inst-flow-table th{padding:11px 18px}.inst-flow-message{padding:17px 22px;color:#7a8b99;font-size:12px;line-height:1.8}
 @media(max-width:1100px){.inst-flow-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.inst-flow-card .v{font-size:17px}.inst-flow-cards{padding:0 12px 13px;gap:8px}.inst-flow-card{padding:13px 10px}.inst-flow-section .panel-head>.inst-inline{margin-left:0}}
+
+.inst-index{margin:0 20px 14px;background:#f0f7fa;border:1px solid #dae8ef;border-radius:12px;display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:9px;padding:16px 18px;font-variant-numeric:tabular-nums}
+.inst-index span,.inst-index small{color:#506679;font-size:12px;line-height:1.6}
+.inst-index strong{display:block;font-size:clamp(18px,2vw,25px);margin-top:4px}
+.inst-index small:last-child{grid-column:2/-1}
+.inst-history{padding:0 20px 14px}
+.inst-history>.inst-inline{justify-content:space-between;flex-wrap:wrap}
+.inst-history .field{width:auto}
+.inst-history .table-wrap{overflow-x:auto}
+.inst-compare th,.inst-compare td{white-space:nowrap;padding:10px 12px;font-variant-numeric:tabular-nums}
+.inst-compare :is(th,td):first-child{position:sticky;left:0;background:#f3f8fb;z-index:1}
+.inst-compare button{border:0;color:#116a75;background:none;cursor:pointer;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:5px}
+.inst-compare tbody tr:first-child{background:#f2faf9}
+@media(max-width:650px){
+.inst-index{margin:0 12px 12px;padding:12px;grid-template-columns:1fr 1fr;gap:6px}
+.inst-index>div:first-child,.inst-index small,.inst-index small:last-child{grid-column:1/-1}
+.inst-index>div:first-child strong{font-size:24px}
+.inst-history{padding:0 12px 12px}
+.inst-compare th,.inst-compare td{padding:8px}
+}
