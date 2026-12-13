@@ -256,3 +256,9 @@ def update():
 if __name__=='__main__':
     logging.basicConfig(level=logging.INFO)
     if not update():raise SystemExit('No validated stock market data; retaining empty placeholder')
+
+    try:
+        import trend0050
+        trend0050.update(dated_twse)
+    except Exception:
+        LOG.exception('Trend archive refresh failed; previous archive retained')
