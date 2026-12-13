@@ -59,7 +59,7 @@
 <link rel="stylesheet" href="tools.css"/>
 <script src="institutional.js" defer></script>
 <script src="etf_simulator.js" defer></script>
-<script src="market.js" defer></script>
+<script src="market.js?v=trend1" defer></script>
 <script>
 /* Trade Compass v1.4.9 - IndexedDB public holdings cache.
  * This cache never requests issuer websites: it stores already verified published
@@ -100,6 +100,37 @@ global.TradeCompassETFCache={getSnapshot,putSnapshot,getManifest,putManifest,sta
 <script src="index_etf.js" defer></script>
 <script src="index_etf_returns.js?v=20261212-1" defer></script>
 <script src="historical_crash.js?v=20261212-1" defer></script>
+<style>
+.tr-root{font-size:14px;line-height:1.7;color:var(--ink);font-variant-numeric:tabular-nums;min-width:0}
+.tr-panel,.tr-cards section{background:white;border-radius:16px;border:1px solid var(--line);padding:20px;min-width:0;box-shadow:var(--shadow)}
+.tr-panel{margin:16px 0;scroll-margin-top:88px}
+.tr-root h2{font-size:18px;line-height:1.4;margin:0}
+.tr-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tr-cards section{background:linear-gradient(150deg,#fff,#f4fafb)}
+.tr-cards strong{font-size:25px;display:block;margin:8px 0;line-height:1.35}
+.tr-cards p{margin:7px 0}
+.tr-row,.tr-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.tr-controls{justify-content:flex-start;align-items:end;margin:12px 0 16px}
+.tr-controls label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#425d70}
+.tr-controls .field{min-width:125px;width:auto;max-width:100%;font-size:14px}
+.tr-root a,.tr-scroll button{font:inherit;color:#086f72;text-decoration:underline;text-underline-offset:3px;cursor:pointer;background:none;border:0;padding:0;font-weight:650}
+.tr-controls a{padding:7px}
+.tr-root .up{color:#076942}.tr-root .dn{color:#b12d41}
+.tr-chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;line-height:1.6;font-weight:800;padding:3px 10px;border-radius:20px;white-space:nowrap}
+.tr-chip:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor}
+.tr-chip.up{background:#dbf5e9}.tr-chip.dn{background:#ffeaed}
+.tr-chip.flat{background:#fff1c6;color:#875807}.tr-chip.flat:before{background:#ecad00}
+.tr-chip.na{background:#edf1f5;color:#667788}
+.tr-root small,.tr-note{color:#52697b;font-size:12px;display:block}
+.tr-scroll{overflow:auto;max-height:480px;isolation:isolate;border:1px solid var(--line);border-radius:12px}
+.tr-root table{width:100%;border-spacing:0;font-size:13px;white-space:nowrap}
+.tr-root :is(th,td){text-align:right;padding:10px 12px;border-bottom:1px solid var(--line);background:#fff}
+.tr-root :is(th,td):first-child{text-align:left;position:sticky;left:0;z-index:1}
+.tr-root th{background:#eaf3f6;position:sticky;top:0;z-index:2;color:#294958}
+.tr-root th:first-child{z-index:3}
+.tr-root tbody tr:hover td{background:#f2faf9}
+@media(max-width:800px){.tr-cards{grid-template-columns:1fr}.tr-panel,.tr-cards section{padding:13px}.tr-root :is(th,td){padding:9px 7px}.tr-controls{gap:7px}.tr-controls label{min-width:0}.tr-controls .field{padding:7px;min-width:110px}.tr-root td:first-child small{max-width:110px;white-space:normal}.tr-root .tr-cards strong{font-size:21px}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -114,6 +145,7 @@ global.TradeCompassETFCache={getSnapshot,putSnapshot,getManifest,putManifest,sta
       <button class="nav-btn" data-page="etfSim"><span class="nav-ico">◫</span> ETF 40 年獲利試算</button>
       <button class="nav-btn" data-page="stockSearch"><span class="nav-ico">⌕</span> 昨日收盤價行情查詢</button>
       <button class="nav-btn" data-page="activeETF"><span class="nav-ico">◈</span> 主動式 ETF 持股異動</button>
+      <button class="nav-btn" data-page="trend0050"><span class="nav-ico">◎</span> 市場趨勢與0050產業</button>
       <button class="nav-btn" data-page="indexETF"><span class="nav-ico">▥</span> 指數型 ETF 報酬試算</button>
       <button class="nav-btn" data-page="margin"><span class="nav-ico">▤</span> 上市融資查詢</button>
       <button class="nav-btn" data-page="historyCrash"><span class="nav-ico">◉</span> 歷史股災回顧區</button>
@@ -396,7 +428,7 @@ document.addEventListener('click',async e=>{
  if(box.queryToken===token)box.innerHTML=(code?'<h3>'+E(label)+'</h3>':'')+chart+'<p>最新資料日 '+dates[0]+'｜後台更新 '+new Date(index.checked).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})+'｜共 '+dates.length+' 個交易日｜單位：'+(code?'交易單位':'億元')+'</p><div class="table-wrap"><table class="data-table"><thead><tr><th>日期</th>'+(code?'<th>估算維持率</th>':'')+'<th>融資餘額</th><th>較前日增減</th><th>融資買進</th><th>融資賣出</th><th>現金償還</th></tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
  }catch{if(box.queryToken===token)box.textContent='融資歷史檔尚未發布或讀取失敗，請稍後重試。'}
 });
-function navTitle(){return ({overview:'總覽儀表板',transactions:'交易紀錄',tracking:'價格追蹤',settings:'策略設定',data:'資料備份',cathay:'國泰損益試算',about:'更新與儲存說明',institutions:'三大法人籌碼',etfSim:'ETF 長期獲利試算',stockSearch:'昨日收盤價行情查詢',activeETF:'主動式 ETF 持股異動',indexETF:'指數型 ETF 報酬試算',margin:'上市融資查詢',quiz:'小測驗',historyCrash:'歷史股災回顧區'})[active];}
+function navTitle(){return ({overview:'總覽儀表板',transactions:'交易紀錄',tracking:'價格追蹤',settings:'策略設定',data:'資料備份',cathay:'國泰損益試算',about:'更新與儲存說明',institutions:'三大法人籌碼',etfSim:'ETF 長期獲利試算',stockSearch:'昨日收盤價行情查詢',activeETF:'主動式 ETF 持股異動',trend0050:'市場趨勢與0050產業',indexETF:'指數型 ETF 報酬試算',margin:'上市融資查詢',quiz:'小測驗',historyCrash:'歷史股災回顧區'})[active];}
 function head(eyebrow,title,sub,buttons='') {return `<div class="head"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="subtitle">${sub}</p></div><div class="actions">${buttons}</div></div>`;}
 function pill(status){if(status.includes('觸及'))return `<span class="tag red">● ${E(status)}</span>`;if(status==='移動停利中')return `<span class="tag mint">● 移動停利中</span>`;if(status==='未啟動')return `<span class="tag gold">○ 未啟動</span>`;return `<span class="tag slate">${E(status||'—')}</span>`;}
 function empty(title,desc,action=''){return `<div class="empty-hero"><div class="empty-icon">⌁</div><h3>${title}</h3><p>${desc}</p>${action}</div>`;}
@@ -651,7 +683,7 @@ async function showPageDates(page,box){
  if(['tracking','overview','data'].includes(page))notes.push('最近本機行情紀錄 '+latest([...(db.quotes||[]),...(db.manualPrices||[]),...(db.intradayPrices||[])]));
  if(page==='overview')notes.push('已讀取公開行情日 '+latest(portfolioQuotes.rows));
  if(page==='data')notes.push('最近備份 '+(db.lastBackupAt?new Date(db.lastBackupAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'尚無紀錄'));
- const fixed={quiz:'功能更新日期 2026/11/21｜新增台股歷史走勢小測驗',margin:'證交所 MI_MARGN｜每日台灣時間 21:01 預定更新',settings:'策略設定依本機儲存內容',cathay:'依輸入金額與費率即時計算',etfSim:'依投入金額與報酬率假設即時計算',about:'網站使用說明'};
+ const fixed={trend0050:'大盤動能與成分股收盤價｜個股比較以選定日期為準，全球指標顯示最新觀測期。',quiz:'功能更新日期 2026/11/21｜新增台股歷史走勢小測驗',margin:'證交所 MI_MARGN｜每日台灣時間 21:01 預定更新',settings:'策略設定依本機儲存內容',cathay:'依輸入金額與費率即時計算',etfSim:'依投入金額與報酬率假設即時計算',about:'網站使用說明'};
  if(fixed[page])notes.push(fixed[page]);
  if(page==='institutions'||page==='stockSearch'){
  const obj=await archiveForDates(page==='institutions'?'institutional/status':'market/latest');
@@ -678,7 +710,7 @@ async function showPageDates(page,box){
  }
  box.textContent=notes.join('　｜　')||'資料日期未提供';
 }
-function render(){const idmap={overview:'overview',transactions:'transactions',tracking:'tracking',settings:'settings',data:'data',cathay:'cathay',about:'about',institutions:'institutions',etfSim:'etfSim',stockSearch:'stockSearch',activeETF:'activeETF',indexETF:'指數型 ETF 報酬試算',margin:'上市融資查詢',quiz:'小測驗',historyCrash:'歷史股災回顧區'};document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false');});$('#breadcrumbCurrent').textContent=navTitle();const main=$('#main');main.innerHTML=({overview,transactions,tracking,settings,data:dataPage,cathay:cathayPage,about:aboutPage,institutions:()=>window.TradeCompassInstitutional?.html()||'<div class="inst-loading">載入法人查詢模組中…</div>',etfSim:()=>window.TradeCompassETF?.html()||'ETF 試算模組載入中…',stockSearch:()=>window.TradeCompassMarket?.html()||'行情查詢模組載入中…',activeETF:()=>window.TradeCompassActiveETF?.html()||'主動 ETF 模組載入中…',indexETF:()=>window.TradeCompassIndexETF?.html()||'指數型 ETF 模組載入中…',quiz:quizPage,margin:marginPage,historyCrash:()=>window.TradeCompassHistoricalCrash?.html()||'歷史股災模組載入中…'})[active]();const dateBox=document.createElement("p");dateBox.className="fine";main.prepend(dateBox);dateBox.textContent="讀取資料日期中…";showPageDates(active,dateBox).catch(()=>{dateBox.textContent="資料日期未提供"});document.title=`${navTitle()}｜移動停利停損管理`;}
+function render(){const idmap={overview:'overview',transactions:'transactions',tracking:'tracking',settings:'settings',data:'data',cathay:'cathay',about:'about',institutions:'institutions',etfSim:'etfSim',stockSearch:'stockSearch',activeETF:'activeETF',trend0050:'市場趨勢與0050產業',indexETF:'指數型 ETF 報酬試算',margin:'上市融資查詢',quiz:'小測驗',historyCrash:'歷史股災回顧區'};document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false');});$('#breadcrumbCurrent').textContent=navTitle();const main=$('#main');main.innerHTML=({overview,transactions,tracking,settings,data:dataPage,cathay:cathayPage,about:aboutPage,institutions:()=>window.TradeCompassInstitutional?.html()||'<div class="inst-loading">載入法人查詢模組中…</div>',etfSim:()=>window.TradeCompassETF?.html()||'ETF 試算模組載入中…',stockSearch:()=>window.TradeCompassMarket?.html()||'行情查詢模組載入中…',activeETF:()=>window.TradeCompassActiveETF?.html()||'主動 ETF 模組載入中…',trend0050:()=>window.TradeCompassTrend?.html()||'趨勢分析載入中…',indexETF:()=>window.TradeCompassIndexETF?.html()||'指數型 ETF 模組載入中…',quiz:quizPage,margin:marginPage,historyCrash:()=>window.TradeCompassHistoricalCrash?.html()||'歷史股災模組載入中…'})[active]();const dateBox=document.createElement("p");dateBox.className="fine";main.prepend(dateBox);dateBox.textContent="讀取資料日期中…";showPageDates(active,dateBox).catch(()=>{dateBox.textContent="資料日期未提供"});document.title=`${navTitle()}｜移動停利停損管理`;}
 function openModal(kind,item=null){editing={kind,id:item?.id||null};const trade=kind==='trade';const v=item||{};const heading=trade?(item?'編輯交易紀錄':'新增交易紀錄'):(item?'編輯每日行情':'新增每日行情');
  const fields=trade?`<div class="form-group"><label for="mdate">成交日期 *</label><input id="mdate" type="date" class="field" required value="${E(v.date||today())}" /></div><div class="form-group"><label for="msymbol">股票代號 *</label><input id="msymbol" class="field" maxlength="20" placeholder="例如 0050" required value="${E(v.symbol||'')}" /></div><div class="form-group"><label for="mname">股票名稱（選填）</label><input id="mname" class="field" maxlength="60" placeholder="例如 元大台灣50" value="${E(v.name||'')}" /></div><div class="form-group"><label for="mside">方向 *</label><select class="field" id="mside"><option value="buy" ${v.side!=='sell'?'selected':''}>買進／加碼</option><option value="sell" ${v.side==='sell'?'selected':''}>賣出／減碼</option></select></div><div class="form-group"><label for="mshares">成交股數 *</label><input id="mshares" type="number" class="field" min="0.000001" step="any" required placeholder="100" value="${v.shares??''}" /></div><div class="form-group"><label for="mprice">每股成交價 *</label><input id="mprice" type="number" class="field" min="0.000001" step="any" required placeholder="100.00" value="${v.price??''}" /></div><div class="form-group"><label for="mfee">手續費（元）</label><input id="mfee" type="number" class="field" min="0" step="any" value="${v.fee??0}" /></div><div class="form-group"><label for="mtax">交易稅（元）</label><input id="mtax" type="number" class="field" min="0" step="any" value="${v.tax??0}" /></div><div class="form-group full"><label for="mnote">備註（選填）</label><input id="mnote" class="field" maxlength="200" placeholder="例如 回檔加碼" value="${E(v.note||'')}" /></div>`
  :`<div class="form-group"><label for="mdate">追蹤日期 *</label><input id="mdate" class="field" type="date" required value="${E(v.date||today())}" /></div><div class="form-group"><label for="msymbol">股票代號 *</label><input id="msymbol" class="field" maxlength="20" placeholder="例如 0050" required value="${E(v.symbol||stockFilter||'')}" /></div><div class="form-group"><label for="mhigh">當日最高價 *</label><input id="mhigh" type="number" class="field" min="0.000001" step="any" required value="${v.high??''}" /></div><div class="form-group"><label for="mlow">當日最低價 *</label><input id="mlow" type="number" class="field" min="0.000001" step="any" required value="${v.low??''}" /></div><div class="form-group full"><label for="mclose">當日收盤價（選填）</label><input id="mclose" type="number" class="field" min="0.000001" step="any" value="${v.close??''}" /></div>`;

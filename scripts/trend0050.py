@@ -16,9 +16,16 @@ def remote(url):
     with urllib.request.urlopen(req,timeout=9) as r:
         return r.read(4000000).decode('utf-8-sig')
 
+BLS={'CPIAUCSL':'CUSR0000SA0','CPILFESL':'CUSR0000SA0L1E','PAYEMS':'CES0000000001','UNRATE':'LNS14000000','UNEMPLOY':'LNS13000000'}
+
 def indicator(key):
     try:
-        if key.startswith('Y:'):
+        if key in BLS:
+            url='https://api.bls.gov/publicAPI/v1/timeseries/data/'+BLS[key]
+            result=json.loads(remote(url))['Results']['series'][0]
+            if result['seriesID']!=BLS[key]:raise ValueError('unexpected series')
+            pairs=[(x['year']+'-'+x['period'][1:]+'-01',float(x['value'])) for x in result['data'] if x['period'].startswith('M') and x['period']!='M13']
+        elif key.startswith('Y:'):
             code=key[2:]
             url='https://query1.finance.yahoo.com/v8/finance/chart/'+quote(code)+'?range=3mo&interval=1d'
             r=json.loads(remote(url))['chart']['result'][0]
@@ -74,12 +81,30 @@ def update(dated_twse):
             failures+=1
     print('TREND holdings',len(funds),'price sessions',len(archive))
     macro=old.get('macro',{})
-    keys='Y:^SOX Y:NQ=F Y:TSM Y:NVDA Y:^IXIC Y:^GSPC Y:^VIX Y:CL=F Y:TWD=X Y:TLT Y:DX-Y.NYB DGS10 DGS2 CPIAUCSL CPILFESL PAYEMS UNRATE UNEMPLOY ICSA PCEPI FEDFUNDS GDPC1 M2SL DEXTAUS DCOILWTICO VIXCLS NASDAQCOM SP500'.split()
+    try:
+        from xml.etree import ElementTree as ET
+        url='https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value='+str(dt.date.today().year)
+        rows=ET.fromstring(remote(url)).findall('.//{*}properties')
+        for years in (2,10):
+            key='DGS'+str(years)
+            values=sorted((dt.date.fromisoformat(x.findtext('{*}NEW_DATE')[:10]).isoformat(),float(x.findtext('{*}BC_'+str(years)+'YEAR'))) for x in rows if x.findtext('{*}BC_'+str(years)+'YEAR'))[-65:]
+            if len(values)>1 and (key not in macro or values[-1][0]>=macro[key][-1][0]):macro[key]=values
+    except Exception as e:print('TREND yields',str(e)[:90])
+    keys='Y:^SOX Y:NQ=F Y:TSM Y:NVDA Y:^IXIC Y:^GSPC Y:^VIX Y:CL=F Y:TWD=X Y:TLT Y:DX-Y.NYB CPIAUCSL CPILFESL PAYEMS UNRATE UNEMPLOY ICSA PCEPI FEDFUNDS GDPC1 M2SL'.split()
+    if not macro.get('DGS10') or not macro.get('DGS2'):keys.extend(['DGS10','DGS2'])
     with ThreadPoolExecutor(max_workers=3) as pool:
         for key,values in pool.map(indicator,keys):
             if values and (not macro.get(key) or values[-1][0]>=macro[key][-1][0]):macro[key]=values
     print('TREND series',sorted(macro))
-    out=dict(schema=1,generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),funds=funds,closes=archive,macro=macro)
+    import re, html
+    cpi=old.get('twCpi',{'2026-11':2.53})  # DGBAS release n=3703&s=236918
+    try:
+        text=re.sub(r'\s+','',html.unescape(re.sub('<[^>]*>','',remote('https://www.stat.gov.tw/'))))
+        for y,m,s,v in re.findall(r'(1\d{2})年(\d{1,2})月消費者物價指數\(CPI\)年增率(漲|跌|上漲|下跌)([0-9.]+)[％%]',text):
+            key=dt.date(int(y)+1911,int(m),1).isoformat()[:7]
+            if key<=str(dt.date.today())[:7] and float(v)<100:cpi[key]=float(v)*(-1 if '跌' in s else 1)
+    except Exception as e:print('TREND CPI',str(e)[:90])
+    out=dict(schema=1,twCpi=cpi,generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),funds=funds,closes=archive,macro=macro)
     tmp=DEST.with_suffix('.tmp')
     tmp.write_text(json.dumps(out,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf8')
     tmp.replace(DEST)
