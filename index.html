@@ -59,7 +59,7 @@
 <link rel="stylesheet" href="tools.css"/>
 <script src="institutional.js" defer></script>
 <script src="etf_simulator.js" defer></script>
-<script src="market.js?v=watch11a" defer></script>
+<script src="market.js?v=explain12" defer></script>
 <script>
 /* Trade Compass v1.4.9 - IndexedDB public holdings cache.
  * This cache never requests issuer websites: it stores already verified published
@@ -136,6 +136,21 @@ global.TradeCompassETFCache={getSnapshot,putSnapshot,getManifest,putManifest,sta
 #risk .tr-cards strong{font-size:clamp(17px,1.5vw,22px);margin:5px 0;color:#133b50}
 #risk .tr-cards section{padding:14px;box-shadow:none;border-radius:12px}
 #risk .tr-cards b{font-size:13px;color:#386078}
+.v12 h3{margin:22px 0 8px}
+.v12metrics,.v12grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.v12metrics{background:#eef5f8;border-radius:12px;padding:14px;color:#234359}
+.v12metrics strong,.v12metrics small{display:block}
+.v12metrics strong{font-size:clamp(17px,3vw,24px);display:inline-block;margin-right:4px}
+.v12grid>div{padding:14px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.v12grid b{color:#164459}
+.v12grid small{font-size:13px;color:#455f71}
+.v12read{background:#f5f9fb;border-left:4px solid #07847b;padding:14px;border-radius:4px 12px 12px 4px;line-height:2}
+.v12grid.duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.v12bar{display:grid;grid-template-columns:minmax(76px,1.2fr) 2fr 56px;gap:8px;align-items:center;margin-top:9px;font-size:13px}
+.v12bar div{height:8px;background:#edf2f4;border-radius:8px}
+.v12bar i{display:block;height:100%;border-radius:8px}
+.v12bar b{text-align:right}
+@media(max-width:800px){.v12grid,.v12grid.duo{grid-template-columns:1fr}.v12metrics{gap:5px;padding:10px;font-size:12px}.v12metrics small{font-size:11px}.v12metrics strong{display:block}}
 .w11{border-top:1px solid #dce7ed;padding:4px 0}
 .w11 summary{font-weight:750;font-size:15px;cursor:pointer;color:#164459;padding:13px 0}
 .w11 summary::marker{color:#07847b}

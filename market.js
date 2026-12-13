@@ -89,7 +89,7 @@ const badge=v=>`<span class="tr-chip ${v===null?'na':v===0?'flat':tone(v)}">${la
 const opts=(pairs,val)=>pairs.map(([v,t])=>`<option value="${esc(v)}" ${String(v)===String(val)?'selected':''}>${esc(t)}</option>`).join('');
 const sel=(id,title,pairs,val)=>`<label>${title}<select class="field" data-tr-field="${id}">${opts(pairs,val)}</select></label>`;
 const dates=a=>a.map(d=>[d,d]);
-const redraw=()=>{if(window.TradeCompassBridge?.isPage('trend0050')){window.TradeCompassBridge.render();if(typeof location!=='undefined'&&location.hash==='#risk'&&!S.jumped&&S.status==='ready'){S.jumped=true;move('risk')}}};
+const redraw=()=>{if(window.TradeCompassBridge?.isPage('trend0050')){window.TradeCompassBridge.render();if(typeof location!=='undefined'&&['#why','#risk'].includes(location.hash)&&!S.jumped&&S.status==='ready'){S.jumped=true;move(location.hash.slice(1))}}};
 const day=d=>/^\d{4}-\d\d-\d\d$/.test(d);
 async function read(file){
  const r=await fetch('data/'+file+'.json?v='+Date.now(),{cache:'no-store'});
@@ -145,7 +145,7 @@ function watch(i){
  const rate=F.cbc||{},fx=n=>rate[cal[i-n]],fxRet=n=>change(fx(0),fx(n));
  const labelFX=x=>!ok(x)?'缺資料':x>0?'升值':x<0?'貶值':'持平';
  const quote=n=>ok(n)?n.toFixed(3):'—';
- const pair=(a,b)=>!ok(a)||!ok(b)?'現貨或期貨缺值，暫不判讀':!a||!b?'現貨相抵或淨部位持平':a>0?(b>0?'買超、期貨淨部位上升':'買超、期貨淨部位下降，留意避險'):(b<0?'賣超、期貨淨部位下降':'賣超、期貨淨部位上升，留意空單回補');
+ const pair=(a,b)=>!ok(a)||!ok(b)?'現貨或期貨缺值，暫不判讀':!a||!b?'現貨相抵或淨部位持平':a>0?(b>0?'買超、期貨淨部位上升':'買超、期貨淨部位下降，留意避險'):(b<0?'賣超、期貨淨部位下降':'賣超、期貨淨部位上升，請分別檢視多空單');
  const r=delta('TAIEX',i,1);
  let out=`<section class="tr-panel" id="risk"><div class="tr-row"><h2>V1.1　籌碼與風險觀察</h2><b>${d}</b></div>
  ${note('沿用上方查詢日，前期為 '+prior+'。下列觀察不改變第一版燈號、門檻或回測。— 代表缺值，連續天數後的 + 表示至少。')}
@@ -237,7 +237,7 @@ function watch(i){
  '<p>上漲 '+pct(good.filter(x=>x.chg>0).length,good.length)+' ／ 下跌 '+pct(good.filter(x=>x.chg<0).length,good.length)+'（'+good.length+' 檔可比）。站上月線 '+pct(aCount.filter(x=>x.above).length,aCount.length)+'（'+aCount.length+' 檔可比）。</p>'+
  table(['個股','漲跌幅','月線','融資增減（交易單位）','外資買賣超（股）'],details.sort((a,b)=>b.w-a.w).map(x=>[esc(x.c+' '+x.name),sign(x.chg),x.above==null?'—':x.above?'上方':'未站上',int(x.m),int(x.f)])));
  const shorts=diff(pos()[1],pos(1)[1]),stress=diff(at('vix'),at('vix',1));
- const checks=[['外資現貨',fm],['台指期淨部位變化',netMove],['新台幣',fxRet(1)],['維持率估計變化',diff(mv,prevMv)],['台灣 VIX 下降',stress==null?null:-stress],['上漲多於下跌',diff(at('counts')?.[0],at('counts')?.[1])]];
+ const checks=[['外資現貨',fm],['台指期淨部位變化',netMove],['新台幣',fxRet(1)],['維持率估計變化',diff(mv,prevMv)],['台灣 VIX（反向）',stress==null?null:-stress],['上漲與下跌家數差',diff(at('counts')?.[0],at('counts')?.[1])]];
  const fives=j=>change(S.index[cal[j-5]],S.index[cal[j]]),draw=j=>change(Math.max(...cal.slice(j-59,j+1).map(x=>S.index[x])),S.index[cal[j]]);
  const historyMatches=[];
  for(let j=60;j<i-60;j++){
@@ -257,6 +257,94 @@ function watch(i){
  '<p>距 60 日高點 '+sign(draw(i))+'，近 5 日 '+sign(fives(i))+'。類似重挫日 '+historyMatches.length+' 天'+(historyMatches.length?'，最近為 '+historyMatches.slice(-3).join('、'):'')+'。</p>'+
  note('觀察項目按同日正負方向統計，VIX 反向，持平不計。歷史比對排除最近 60 日，篩選自 60 日高點回落至少 15%、跌幅差在 3 個百分點內且 5 日變動差在 2 個百分點內的日期。同一波修正可重複出現，不能據此判定落底。'),true);
  return out.replace('<details',()=>block+'<details')+note('資料來源 · <a href="https://www.cbc.gov.tw/tw/lp-645-1.html" target="_blank" rel="noopener">央行</a> ／ <a href="https://www.taifex.com.tw/cht/3/futContractsDate" target="_blank" rel="noopener">期交所</a> ／ <a href="https://www.twse.com.tw/zh/trading/margin/mi-margn.html" target="_blank" rel="noopener">證交所</a> ／ 集保結算所 ／ Yahoo Finance。海外資料僅供事後對照。')+'</section>';
+}
+// V1.2. Use only the portfolio known at the previous close.
+function attribution(i){
+ const prior=S.calendar[i-1],day=S.calendar[i],stocks=S.archive.funds[prior]?.stocks;
+ if(!stocks)return null;
+ const rows=Object.entries(stocks).map(([c,[name,w]])=>{
+  const ret=delta(c,i,1);
+  return {c,name,w,ret,close:price(c,day),group:sector(c),pts:ok(ret)&&ok(w)&&w>=0?w*ret/100:null};
+ });
+ const valid=rows.filter(x=>ok(x.pts)),sum=key=>valid.reduce((s,x)=>s+x[key],0);
+ const groups=new Map();
+ for(const x of valid){
+  const g=groups.get(x.group)||{name:x.group,w:0,pts:0,count:0};
+  g.w+=x.w;g.pts+=x.pts;g.count++;groups.set(x.group,g);
+ }
+ const sort=(a,b)=>Math.abs(b.pts)-Math.abs(a.pts);
+ return {rows:rows.sort(sort),valid:valid.sort(sort),parts:[...groups.values()].sort(sort),total:valid.length?sum('pts'):null,coverage:sum('w')};
+}
+function explain(i){
+ const d=S.calendar[i],p=S.calendar[i-1],f=S.watch?.series||{},at=(key,x=d)=>f[key]?.[x];
+ const sub=(a,b)=>ok(a)&&ok(b)?a-b:null;
+ const r=delta('TAIEX',i,1),e=delta('0050',i,1);
+ const fmtInt=x=>ok(x)?x.toLocaleString('zh-TW'):'—',si=x=>ok(x)?(x>0?'+':'')+fmtInt(x):'—';
+ const cash=S.flow[d]?.foreign?.net,fx=change(at('cbc'),at('cbc',p));
+ const tx=x=>at('positions',x)?.TX?.foreign||[];
+ const l=sub(tx(d)[0],tx(p)[0]),s=sub(tx(d)[1],tx(p)[1]),net=sub(l,s);
+ const balance=sub(at('cash')?.[4],at('cash',p)?.[4]);
+ const m=x=>at('maint',x)?.[0],dm=sub(m(d),m(p)),dv=sub(at('vix'),at('vix',p));
+ const breadth=x=>{const a=at('breadth',x)?.[20];return a?.[1]>0?100*a[0]/a[1]:null};
+ const lows=x=>at('breadth',x)?.extremes?.[1];
+ const [up,down]=at('counts')||[],spread=sub(up,down),db=sub(breadth(d),breadth(p)),dl=sub(lows(d),lows(p));
+ const turn=change(at('totalAmount',p),at('totalAmount'));
+ const signed=(x,pos,neg)=>!ok(x)?'缺資料':x>0?pos:x<0?neg:'持平';
+ const flowMsg=()=>{
+  if(![cash,fx,net].every(ok))return '股匯或期貨資料不足，暫不合併判讀。';
+  if(!cash||!fx||!net)return '部分指標持平，三者未形成一致方向。';
+  if(cash>0&&fx>0)return net>0?'台幣升值、外資買超，台指期淨部位也上升。':'股匯同步走強，但期貨淨部位下降，可能包含避險。';
+  if(cash<0&&fx<0)return net<0?'外資賣超、台幣貶值，台指期淨部位也下降，三項同向承壓。':'現貨賣壓與台幣貶值並存，期貨淨部位回升，尚未同步改善。';
+  return (cash>0?'外資買超與台幣貶值並存':'台幣升值，但外資仍賣超')+'，期貨淨部位與'+(cash*net>0?'現貨':'匯率')+'方向一致。';
+ };
+ const leverage=()=>{
+  if(![r,balance,dm].every(ok))return '缺少指數、融資或維持率資料，暫不合併判讀。';
+  const action=r<0?(balance>0?'下跌中融資逆勢增加':balance<0?'股價與融資同步下滑':'下跌中融資持平'):r>0?(balance>0?'上漲伴隨融資增加':balance<0?'上漲期間融資減少':'上漲期間融資持平'):'大盤持平，融資'+signed(balance,'增加','減少');
+  return action+(dm<0?'，維持率走低，擔保壓力增加。':dm>0?'，維持率回升，擔保壓力有所緩和。':'，維持率持平。')+(r<0&&balance<0?'僅憑餘額無法區分主動減碼與被迫賣出。':'');
+ };
+ const wide=!ok(spread)||!ok(r)?'缺少指數或漲跌家數。':spread*r<0?'指數與多數漲跌股方向分歧，留意權值股影響。':spread*r>0?(r<0?'指數下跌，跌家數多於漲家數，賣壓涵蓋多數漲跌股。':'指數上漲，漲家數多於跌家數，行情有多數漲跌股參與。'):'指數持平或漲跌家數相同。';
+ const card=(title,reason,detail)=>'<div><b>'+title+'</b><p>'+reason+'</p><small>'+detail+'</small></div>';
+ const pp=x=>sign(x,' 個百分點');
+ const pair=(fn,suffix='')=>[p,d].map(x=>ok(fn(x))?fmt(fn(x))+suffix:'—').join(' → ');
+ const a=attribution(i);
+ const metric=(label,v)=>'<div><small>'+label+'</small><strong class="'+tone(v)+'">'+sign(v)+'</strong></div>';
+ let out=`<section class="tr-panel v12" id="why"><div class="tr-row"><h2>V1.2　今日漲跌解析</h2><b>${p} → ${d}</b></div>
+ <div class="v12metrics">${metric('加權指數',r)}${metric('0050 市價',e)}<div><small>0050 與大盤差距</small><strong>${sign(sub(e,r),'')}</strong>百分點</div></div>
+ <div class="v12grid">
+ ${card('市場廣度與波動',wide,'上漲 '+fmtInt(up)+' 家、下跌 '+fmtInt(down)+' 家，成交額 '+sign(turn)+'。<br>站上月線 '+pair(breadth,'%')+'，52 週新低 '+fmtInt(lows(p))+' → '+fmtInt(lows(d))+' 家。<br>台灣 VIX '+pair(x=>at('vix',x)))}
+ ${card('外資現貨、匯率與期貨',flowMsg(),'外資現貨 '+(ok(cash)?sign(cash/1e8,' 億元'):'—')+'，台幣'+signed(fx,'升值','貶值')+' '+sign(fx)+'。<br>台指期多單 '+si(l)+' 口、空單 '+si(s)+' 口，淨變化 '+si(net)+' 口。')}
+ ${card('融資與擔保壓力',leverage(),'上市融資 '+(ok(balance)?sign(balance/1e5,' 億元'):'—')+'。<br>維持率估計 '+pair(m,'%')+'（'+pp(dm)+'）。採六成融資假設。')}
+ </div>`;
+ const signals=[
+  [cash,'外資賣超','外資買超','外資能否轉買','外資買盤能否延續'],
+  [fx,'台幣貶值','台幣升值','台幣能否止貶','台幣能否續強'],
+  [net,'外資淨部位下降','外資淨部位上升','淨部位能否回升','淨部位是否續升'],
+  [dm,'維持率下滑','維持率回升','維持率能否回升','維持率是否守穩'],
+  [sub(0,dv),'VIX 上升','VIX 下降','VIX 能否回落','VIX 是否再度升高'],
+  [db,'月線以上占比下降','月線以上占比上升','站上月線比例能否回升','站上月線比例能否續升'],
+  [sub(0,dl),'新低家數增加','新低家數減少','新低家數能否收斂','新低家數能否繼續減少']
+ ];
+ const neg=signals.filter(x=>x[0]<0),pos=signals.filter(x=>x[0]>0);
+ const list=(items,j)=>items.map(x=>x[j]).join('、')||'無';
+ out+='<div class="v12read"><b>綜合判讀</b>　'+(neg.length&&pos.length?'壓力與改善訊號並存，尚未形成一致方向。':neg.length?'有走弱跡象，尚未觀察到改善訊號。':pos.length?'可比項目出現改善，仍需觀察延續性。':'目前沒有可辨識的方向變化。')+
+ '<br><b>壓力</b>　'+list(neg,1)+'<br><b>改善</b>　'+list(pos,2)+'<br><b>下個交易日追蹤</b>　'+(neg.length?list(neg,3):pos.length?list(pos,4):'確認資料完整性與方向變化')+'。</div>'+
+ '<p class="tr-note">依查詢日與前一交易日對照，與下方成分股區間比較分開。七項中有 '+signals.filter(x=>ok(x[0])).length+' 項可比，持平不列，缺值顯示 —。同日變化無法證明因果，未納入燈號與預測。</p>';
+ out+='<h3>0050 漲跌貢獻</h3>';
+ if(!a||!a.valid.length)return out+'<p>'+(a?'缺少可比的成分股收盤價。':'缺少 '+p+' 的持股權重，暫停拆解。')+'</p></section>';
+ const {valid,rows,parts,total,coverage}=a,top=valid[0],residual=sub(e,total);
+ const bars=arr=>arr.slice(0,5).map(x=>'<div class="v12bar"><span>'+esc(x.name)+'</span><div><i style="width:'+100*Math.abs(x.pts)/(Math.abs(arr[0].pts)||1)+'%;background:'+(x.pts<0?'#b84249':'#00796d')+'"></i></div><b>'+sign(x.pts,'')+'</b></div>').join('');
+ const table=(headers,body)=>'<div class="tr-scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ const pc=n=>ok(n)?fmt(n)+'%':'—';
+ const detail=(label,body)=>'<details class="w11"><summary>'+label+'</summary>'+body+'</details>';
+ out+='<p>可比 '+valid.length+'／'+rows.length+' 檔，'+valid.filter(x=>x.ret>0).length+' 檔上漲、'+valid.filter(x=>x.ret<0).length+' 檔下跌、'+valid.filter(x=>x.ret===0).length+' 檔持平。'+
+ (top.pts?'影響最大的是 <b>'+esc(top.name)+'</b>，前日權重 '+pc(top.w)+'，當日漲跌 '+sign(top.ret)+'，貢獻 '+pp(top.pts)+'。':'')+
+ (ok(e)&&Math.abs(e)>=0.01&&top.pts*e>0&&Math.abs(top.pts)<=Math.abs(e)?'約占市價'+(e>0?'漲':'跌')+'幅的 '+pc(100*top.pts/e)+'。':'')+'</p>'+
+ '<div class="v12grid duo"><div><b>個股影響前五名</b>'+bars(valid)+'</div><div><b>產業影響前五名</b>'+bars(parts)+'</div></div>'+
+ '<p>按影響絕對值排序，單位為百分點。涵蓋權重 '+pc(coverage)+'，合計估計 '+pp(total)+'，市價漲跌減估計值為 <b>'+pp(residual)+'</b>。</p>'+
+ detail('查看全部個股貢獻（'+rows.length+' 檔）',table(['個股','產業','前日權重','收盤價','日漲跌','貢獻（百分點）'],rows.map(x=>[esc(x.c+' '+x.name),esc(x.group),pc(x.w),fmt(x.close),sign(x.ret),sign(x.pts,'')])))+
+ detail('查看各產業合計',table(['主產業','可比檔數','前日權重','貢獻（百分點）'],parts.map(x=>[esc(x.name),x.count,pc(x.w),sign(x.pts,'')])))+
+ '<p class="tr-note">以 '+p+' 持股權重乘以各股收盤漲跌幅，未還原配息，未將權重放大至 100%。缺價及已標記異常價差略過。差額可能來自折溢價、現金、除息、未涵蓋持股或權重精度。產業依網站主分類歸戶。</p></section>';
+ return out;
 }
 function overview(i){
  const value=S.index[S.end],daily=delta('TAIEX',i,1),flow=S.flow[S.end],votes=signals('TAIEX',i);
@@ -353,13 +441,13 @@ function macro(){
  <div class="tr-scroll"><table><thead><tr><th>指標</th><th>觀測日期</th><th>數值</th><th>較前一期</th><th>年增率</th></tr></thead><tbody><tr><td><a target="_blank" rel="noopener noreferrer" href="https://www.stat.gov.tw/">台灣 CPI 年增率</a></td><td>${esc(month)}</td><td>—</td><td>—</td><td>${sign(cpi[month])}</td></tr>${rows}</tbody></table></div></section>`;
 }
 function html(){
- const heading='<div class="head"><div><div class="eyebrow">MARKET OUTLOOK ／ 0050 · V1.1</div><h1>市場趨勢與 0050 產業分析</h1></div><button class="btn" data-tr-reload>重新讀取</button></div>';
+ const heading='<div class="head"><div><div class="eyebrow">MARKET OUTLOOK ／ 0050 · V1.2</div><h1>市場趨勢與 0050 產業分析</h1></div><button class="btn" data-tr-reload>重新讀取</button></div>';
  if(S.status==='idle')load();
  if(S.status!=='ready')return heading+'<section class="panel tc-pad">'+(S.status==='error'?'無法載入分析資料 · '+esc(S.error):'正在核對交易日與持股…')+'</section>';
  const i=S.calendar.indexOf(S.end);
  return heading+`<div class="tr-root"><div class="tr-controls">${sel('end','查詢日',dates(S.ends),S.end)}${sel('base','比較日',dates(S.priceDays.filter(d=>d<S.end)),S.base)}
- <button class="btn" data-tr-latest>最新兩期</button><a href="#risk">V1.1 籌碼與風險</a><a href="#tr-stocks">成分股</a><a href="#tr-review">回推驗證</a></div>
- ${overview(i)}${watch(i)}${composition(i)}${review(i)}${macro()}</div>`;
+ <button class="btn" data-tr-latest>最新兩期</button><a href="#why">V1.2 漲跌解析</a><a href="#risk">V1.1 籌碼與風險</a><a href="#tr-stocks">成分股</a><a href="#tr-review">回推驗證</a></div>
+ ${overview(i)}${explain(i)}${watch(i)}${composition(i)}${review(i)}${macro()}</div>`;
 }
 function move(id){document.getElementById(id)?.scrollIntoView({block:'start'})}
 document.addEventListener('change',e=>{
