@@ -131,6 +131,7 @@ function watch(i){
  if(!F)return '<section class="tr-panel" id="risk"><h2>V1.1 籌碼與風險觀察</h2><p>觀察檔尚未取得，原有回測仍可使用。</p></section>';
  const d=S.end,cal=S.calendar,prior=cal[i-1],at=(k,n=0)=>F[k]?.[cal[i-n]],diff=(a,b)=>ok(a)&&ok(b)?a-b:null;
  const val=(v,u='')=>ok(v)?fmt(v)+u:'—',int=v=>ok(v)?v.toLocaleString('zh-TW'):'—',pct=(a,b)=>ok(a)&&b>0?val(100*a/b,'%'):'—';
+ const signedInt=v=>ok(v)?(v>0?'+':'')+int(v):'—';
  const flow=j=>S.flow[cal[i-j]]?.foreign?.net;
  const cash=n=>at('cash',n)?.[4],money=n=>ok(n)?sign(n/1e8,' 億'):'—';
  const pos=(n=0,key='TX',who='foreign')=>at('positions',n)?.[key]?.[who]||[];
@@ -151,7 +152,7 @@ function watch(i){
  <div class="tr-cards">
  ${box('新台幣兌美元',labelFX(fxRet(1))+' '+sign(fxRet(1)),quote(fx(0))+' 元／美元，前收 '+quote(fx(1)))}
  ${box('外資現貨',money(fm),(fm>0?'連買 ':fm<0?'連賣 ':'持平 ')+streak(flow))}
- ${box('外資台指期淨部位',int(net(0))+' 口','日增減 '+sign(netMove,' 口')+' · 多減空')}
+ ${box('外資台指期淨部位',int(net(0))+' 口','日增減 '+signedInt(netMove)+' 口'+' · 多減空')}
  ${box('上市融資',ok(cash(0))?val(cash(0)/1e5,' 億'):'—','日增減 '+sign(ok(lev)?lev/1e5:null,' 億'))}
  ${box('融資維持率估計',val(at('maint')?.[0],'%'),'六成情境 · 涵蓋 '+int(at('maint')?.[1])+' 檔')}
  ${box('台灣 VIX',val(at('vix')),'選擇權未平倉 P/C '+val(at('pc')?.[1],'%'))}
@@ -177,10 +178,10 @@ function watch(i){
  const titles=['外資','投信','自營商'];
  out+=section('三大法人期貨與現貨',table(['契約／法人','多單','日增減','空單','日增減','淨部位','淨變化'],['TX','MTX'].flatMap(k=>['foreign','trust','dealer'].map((who,j)=>{
  const a=pos(0,k,who),b=pos(1,k,who);
- return [(k==='TX'?'台指':'小台')+' · '+titles[j],int(a[0]),sign(diff(a[0],b[0]),''),int(a[1]),sign(diff(a[1],b[1]),''),int(diff(...a)),sign(diff(diff(...a),diff(...b)),'')];
+ return [(k==='TX'?'台指':'小台')+' · '+titles[j],int(a[0]),signedInt(diff(a[0],b[0])),int(a[1]),signedInt(diff(a[1],b[1])),int(diff(...a)),signedInt(diff(diff(...a),diff(...b)))];
  })))+note('未平倉口數。大台與小台分開顯示，淨部位為多單減空單。')+
  '<p>外資大台空單連增 '+(pos()[1]>pos(1)[1]?streak(j=>diff(pos(j)[1],pos(j+1)[1])):ok(diff(pos()[1],pos(1)[1]))?'0 日':'—')+'。外資現貨累計 '+[5,20,60].map(n=>n+' 日 '+money(sumN(n,flow))).join(' ／ ')+'</p>'+
- table(['日期','現貨億元','多單','空單','淨部位','淨變化','台幣'],Array.from({length:20},(_,n)=>[cal[i-n],money(flow(n)),int(pos(n)[0]),int(pos(n)[1]),int(net(n)),sign(diff(net(n),net(n+1)),''),quote(fx(n))])));
+ table(['日期','現貨億元','多單','空單','淨部位','淨變化','台幣'],Array.from({length:20},(_,n)=>[cal[i-n],money(flow(n)),int(pos(n)[0]),int(pos(n)[1]),int(net(n)),signedInt(diff(net(n),net(n+1))),quote(fx(n))])));
  const tab=(k,fn)=>[0,1].map(n=>fn(at(k,n),n));
  const rows=(list)=>table(['指標',d,prior],list.map(([k,...r])=>[k,...r]));
  const ratio=(a,b)=>ok(a)&&b>0?a/b:undefined;
@@ -208,14 +209,14 @@ function watch(i){
  const vol=at('totalAmount'),vPrev=at('totalAmount',1),vr=change(vPrev,vol);
  out+=section('市場廣度與成交金額',rows([
  ...['上漲','下跌','平盤','漲停','跌停'].map((k,j)=>[k+'家數',...tab('counts',a=>int(a?.[j]))]),
- ...[20,60,240].map(n=>['站上 '+n+' 日均線',...tab('breadth',a=>pct(...(a?.[n]||[])))]),
+ ...[20,60,240].map(n=>['站上 '+({20:'月線',60:'季線',240:'年線'})[n]+'（'+n+' 日）',...tab('breadth',a=>pct(...(a?.[n]||[])))]),
  ['52 週新高／新低',...tab('breadth',a=>a?.extremes?a.extremes.slice(0,2).join(' ／ '):'—')],
  ['扣除台積電估計漲跌幅',ex(0),ex(1)],
  ['櫃買指數',...tab('fxOTC',a=>val(a))],['櫃買日漲跌',...tab('fxOTC',(a,n)=>sign(change(at('fxOTC',n+1),a)))],
  ['上市成交額（億）',...tab('totalAmount',a=>fmt(a/1e8))],
  ...[5,20].map(n=>[n+' 日均額（億）',...tab('totalAmount',(a,j)=>{const v=ma(n,j);return v>0?fmt(v/1e8):'—'})]),
  ...['電子','金融','其他產業'].map((k,j)=>[k+'成交占比',...tab('sectors',a=>a?pct(a[j],a.reduce((x,y)=>x+y,0)):'—')])
- ])+note((ok(vr)&&ok(r)?'加權'+(r>0?'上漲':r<0?'下跌':'持平')+'，成交額'+(vr>0?'放大':vr<0?'縮小':'持平')+' '+sign(vr)+'。':'')+'均線及 252 日高低採有完整原始股價的四碼上市普通股，未還原除權息。成交占比依已分類股票計，其他含傳產。台積電以最近可得月末權重'+(weightDay?'（'+weightDay+'，'+val(F.weight[weightDay],'%')+'）':'')+'近似排除，非官方指數。'));
+ ])+note((ok(vr)&&ok(r)?'加權'+(r>0?'上漲':r<0?'下跌':'持平')+'，成交額'+(vr>0?'放大':vr<0?'縮小':'持平')+' '+sign(vr)+'。':'')+'歷史不足的欄位顯示 —。均線及 252 日高低採有完整原始股價的四碼上市普通股，未還原除權息。成交占比依已分類股票計，其他含傳產。台積電以最近可得月末權重'+(weightDay?'（'+weightDay+'，'+val(F.weight[weightDay],'%')+'）':'')+'近似排除，非官方指數。'));
  const fd=S.funds.find(x=>x<=d),members=Object.entries(S.archive.funds[fd].stocks);
  const details=members.map(([c,[name,w]])=>{
  const prices=cal.slice(i-19,i+1).map(x=>price(c,x)),p=price(c,d),chg=delta(c,i,1);
@@ -230,7 +231,7 @@ function watch(i){
  ['發行單位數',...custom('fund',0,int)],
  ['估計規模（億）',...custom('fund',1,v=>fmt(v/1e8))],
  ['每單位估計淨值',...custom('fund',2,q3)],
- ['折溢價',...custom('fund',2,(v,x)=>sign(change(v,price('0050',x))))]
+ ['折溢價',...custom('fund',2,(v,x)=>sign(change(v,F.fund[x][3])))]
  ]).replace('<th>'+d+'</th><th>'+prior+'</th>','<th>截至查詢日最近一期</th><th>前一期</th>')+
  note('受益人次與發行單位按實際公布頻率比對，規模以流通單位數乘以證交所盤末估計淨值，折溢價亦按同日估計淨值計算。')+
  '<p>上漲 '+pct(good.filter(x=>x.chg>0).length,good.length)+' ／ 下跌 '+pct(good.filter(x=>x.chg<0).length,good.length)+'（'+good.length+' 檔可比）。站上月線 '+pct(aCount.filter(x=>x.above).length,aCount.length)+'（'+aCount.length+' 檔可比）。</p>'+

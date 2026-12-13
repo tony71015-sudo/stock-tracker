@@ -16,7 +16,7 @@ for(const d of S.ends){
 S.end=S.ends[0];
 const i=S.calendar.indexOf(S.end),p=S.calendar[i-1];
 S.watch={series:{cbc:{[p]:33.008,[S.end]:33.096},positions:{[p]:{TX:{foreign:[300,500]}},[S.end]:{TX:{foreign:[400,550]}}}}};
-assert(watch(i).includes('貶值 -0.27%'));assert(watch(i).includes('-150 口'));assert(watch(i).includes('+50.00 口'));
+assert(watch(i).includes('貶值 -0.27%'));assert(watch(i).includes('-150 口'));assert(watch(i).includes('+50 口'));
 delete S.watch.series.cbc[p];assert(watch(i).includes('缺資料'));
 console.log('PASS watch, original score invariance and missing-day handling');
 })();

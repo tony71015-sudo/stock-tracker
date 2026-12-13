@@ -257,6 +257,9 @@ if __name__=='__main__':
     logging.basicConfig(level=logging.INFO)
     if not update():raise SystemExit('No validated stock market data; retaining empty placeholder')
 
+    import os
+    if os.getenv('GITHUB_WORKFLOW') == 'Refresh market snapshot after updater changes':
+        raise SystemExit(0)
     try:
         import watch11
         watch11.update()

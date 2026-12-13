@@ -69,14 +69,23 @@ def breadth(obj,dates,put):
     record(d,market['items'])
     import update_market
     start=time.monotonic()
-    for x in reversed(dates[-255:]):
-        if (folder/(x+'.json')).exists():continue
-        if time.monotonic()-start>139:break
+    # Stagger requests and keep at most two historical reports in flight.
+    pending=[]
+    def collect(future,x):
         try:
-            time.sleep(1.2)
-            items,_=update_market.dated_twse(dt.date.fromisoformat(x))
-            if not record(x,items):break
-        except Exception as e:print('Breadth backfill',x,str(e)[:80]);break
+            items,_=future.result()
+            return record(x,items)
+        except Exception as e:
+            print('WATCH Breadth backfill',x,str(e)[:80])
+            return False
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for x in reversed(dates[-275:]):
+            if (folder/(x+'.json')).exists():continue
+            if time.monotonic()-start>315:break
+            if len(pending)>=2 and not collect(*pending.pop(0)):break
+            time.sleep(1.25)
+            pending.append((pool.submit(update_market.dated_twse,dt.date.fromisoformat(x)),x))
+        for task in pending:collect(*task)
     allrows=[read(folder/(x+'.json')) if (folder/(x+'.json')).exists() else {} for x in dates[-295:]]
     for j in range(1,min(42,len(allrows)-1)):
         data=allrows[-j]
@@ -153,10 +162,14 @@ def update():
                 for j,v in enumerate(x[:-1]):
                     if re.fullmatch(r'20\d\d[/-]\d\d[/-]\d\d',v) and 10<(num(x[j+1]) or 0)<60:put('cbc',day(v),num(x[j+1]))
         if k.startswith('vix'):
-            print('WATCH VIX data',repr(s[:115]))
-            for line in s.splitlines():
-                m=re.match(r'^\s*(20\d\d[/-]?\d\d[/-]?\d\d)[,\s;]+(?:\d\d:?\d\d:?\d\d[,\s;]+)?(\d{1,3}(?:\.\d+)?)\s*$',line)
-                if m and 0<float(m[2])<200:put('vix',day(m[1]),float(m[2]))
+            print('WATCH VIX end',repr(s.strip().splitlines()[-1][:120]))
+            for line in s.splitlines()[2:]:
+                row=line.strip().split()
+                if len(row)<3 or not re.fullmatch(r'20\d\d[/-]?\d\d[/-]?\d\d',row[0]):continue
+                # Last tick per session, using the closing 1-minute average if available.
+                v=num(row[3]) if len(row)>3 else None
+                if not v:v=num(row[2])
+                if v and 0<v<200:put('vix',day(row[0]),v)
         if k=='mis':
             for entry in json.loads(s).get('a1',[]):
                 for x in entry.get('msgArray',[]):
@@ -170,7 +183,7 @@ def update():
             for t in js.get('tables',[]):
                 fields=t.get('fields',[])
                 for j,col in enumerate(fields):
-                    if '收盤' in col:
+                    if '收盤' in col or col=='收市':
                         for x in t.get('data',[]):
                             if num(x[j]) and num(x[j])>0:put('fxOTC',day(x[0]),num(x[j]))
                         break
@@ -197,6 +210,8 @@ def update():
           'mis':'https://mis.twse.com.tw/stock/data/all_etf.txt',
           'tpex':'https://www.tpex.org.tw/www/zh-tw/indexInfo/inx?response=json&date='+last.replace('-','/')}
     for month in sorted(set(d[:7].replace('-','') for d in dates[-46:])):
+        if month!=last[:7].replace('-',''):
+            urls['tpex'+month]='https://www.tpex.org.tw/www/zh-tw/indexInfo/inx?response=json&date='+month[:4]+'/'+month[4:]+'/01'
         urls['vix'+month]='https://www.taifex.com.tw/file/taifex/Dailydownload/vix/log2data/'+month+'new.txt'
     # Published Friday market values, NT dollars. Never substitute a prior value as exact.
     put('cap','2026-12-11',120704014000000)
@@ -234,7 +249,7 @@ def update():
                 if '股票' in t.get('fields',[]) and '整體市場' in t['fields']:
                     up,dn,flat=[list(map(int,re.findall(r'\d+',x[2].replace(',','')))) for x in t['data'][:3]]
                     put('counts',d,[up[0],dn[0],flat[0],up[1],dn[1]])
-        if d in dates[-6:]:
+        if d in dates[-23:]:
             time.sleep(.6)
             if d not in feeds.get('units',{}):
                 r=report('marginTrading/MI_MARGN','&selectType=ALL')['tables'][0]['data']
@@ -247,6 +262,7 @@ def update():
         started=time.monotonic()
         for d in reversed(dates[-23:]):
             if time.monotonic()-started>85:break
+            if fn==reports and all(d in feeds.get(key,{}) for key in ('totalAmount','units','borrow','counts')):continue
             if fn==positions and len(feeds.get('positions',{}).get(d,{}).get('TX',{}))==3 and len(feeds.get('positions',{}).get(d,{}).get('MTX',{}))==3:continue
             try:fn(d)
             except Exception as e:print('WATCH gap',d,fn.__name__,str(e)[:85])
