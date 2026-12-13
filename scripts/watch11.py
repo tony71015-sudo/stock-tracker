@@ -71,7 +71,7 @@ def breadth(obj,dates,put):
     start=time.monotonic()
     for x in reversed(dates[-255:]):
         if (folder/(x+'.json')).exists():continue
-        if time.monotonic()-start>78:break
+        if time.monotonic()-start>139:break
         try:
             time.sleep(1.2)
             items,_=update_market.dated_twse(dt.date.fromisoformat(x))
@@ -148,17 +148,40 @@ def update():
             print('WATCH tdcc',rows[-1:])
         if k.startswith('cbc'):
             rows=Tables(s).rows
-            if k=='cbc1':print('WATCH cbc',str(rows[:3])[:210],re.findall('.{0,50}2026/12/11.{0,50}',s)[:1])
+
             for x in rows:
                 for j,v in enumerate(x[:-1]):
                     if re.fullmatch(r'20\d\d[/-]\d\d[/-]\d\d',v) and 10<(num(x[j+1]) or 0)<60:put('cbc',day(v),num(x[j+1]))
-        if k=='vix':
-            print('WATCH vix',[x.strip()[:220] for x in s.splitlines() if re.search('download|\\.csv|\\.zip|\\.xls|2026/12|\\.submit\\(',x,re.I)][-16:])
-        if k=='mis':print('WATCH mis',s[:380],re.findall('.{0,20}"0050".{0,380}',s)[:1])
-        if k=='tpex':print('WATCH tpex',s[:280])
-        if k=='etf':print('WATCH etf',s[:250],re.findall('.{0,30}0050.{0,200}',s)[:1])
-        if k=='futapi':print('WATCH futapi',s[:620])
-        if k=='yuanta':print('WATCH yuanta',re.findall('<script[^>]+src="([^"]+)',s)[-9:])
+        if k.startswith('vix'):
+            print('WATCH VIX data',repr(s[:115]))
+            for line in s.splitlines():
+                m=re.match(r'^\s*(20\d\d[/-]?\d\d[/-]?\d\d)[,\s;]+(?:\d\d:?\d\d:?\d\d[,\s;]+)?(\d{1,3}(?:\.\d+)?)\s*$',line)
+                if m and 0<float(m[2])<200:put('vix',day(m[1]),float(m[2]))
+        if k=='mis':
+            for entry in json.loads(s).get('a1',[]):
+                for x in entry.get('msgArray',[]):
+                    if x['a']!='0050' or x['j']<'13:30:00':continue
+                    shares,price,estimated=map(num,(x['c'],x['e'],x['f']))
+                    if shares and estimated and price and abs((price/estimated-1)*100-num(x['g']))<.03:
+                        put('fund',day(x['i']),[int(shares),round(shares*estimated),estimated,price])
+        if k.startswith('tpex'):
+            js=json.loads(s)
+            print('WATCH OTC data',str(js)[:280])
+            for t in js.get('tables',[]):
+                fields=t.get('fields',[])
+                for j,col in enumerate(fields):
+                    if '收盤' in col:
+                        for x in t.get('data',[]):
+                            if num(x[j]) and num(x[j])>0:put('fxOTC',day(x[0]),num(x[j]))
+                        break
+        if k=='futapi':
+            for row in json.loads(s):
+                sym={'臺股期貨':'TX','小型臺指期貨':'MTX'}.get(row['ContractCode'])
+                who={'外資':'foreign','外資及陸資':'foreign','投信':'trust','自營商':'dealer'}.get(row['Item'])
+                if not sym or not who:continue
+                l,b,n=[int(row['OpenInterest('+a+')']) for a in ('Long','Short','Net')]
+                if l>=0 and b>=0 and l-b==n:
+                    feeds.setdefault('positions',{}).setdefault(day(row['Date']),{}).setdefault(sym,{})[who]=[l,b]
     def task(pair):
         k,url=pair
         try:
@@ -169,20 +192,22 @@ def update():
     urls={'fxKRW':'KRW=X','fxJPY':'JPY=X','fxCNY':'CNY=X','fxDXY':'DX-Y.NYB',
           'fxTW':'TWD=X','pc':'https://www.taifex.com.tw/cht/3/pcRatio',
           'tx':ta+'DailyMarketReportFut','futapi':ta+'MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate',
-          'vix':'https://www.taifex.com.tw/cht/7/vixDaily3MNew',
           'weight':'https://www.taifex.com.tw/cht/2/weightedPropertion',
           'tdcc':'https://opendata.tdcc.com.tw/getOD.ashx?id=1-5',
           'mis':'https://mis.twse.com.tw/stock/data/all_etf.txt',
-          'tpex':'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_index',
-          'etf':'https://mis.twse.com.tw/stock/api/getEtfInfo.jsp?ex_ch=tse_0050.tw',
-          'yuanta':'https://www.yuantaetfs.com/tradeInfo/pcf/0050'}
+          'tpex':'https://www.tpex.org.tw/www/zh-tw/indexInfo/inx?response=json&date='+last.replace('-','/')}
+    for month in sorted(set(d[:7].replace('-','') for d in dates[-46:])):
+        urls['vix'+month]='https://www.taifex.com.tw/file/taifex/Dailydownload/vix/log2data/'+month+'new.txt'
+    # Published Friday market values, NT dollars. Never substitute a prior value as exact.
+    put('cap','2026-12-11',120704014000000)
+    put('cap','2026-12-04',134261701000000)
     for p in range(1,8 if len(feeds.get('cbc',{}))<260 else 2):urls['cbc'+str(p)]=f'https://www.cbc.gov.tw/tw/lp-645-1-{p}-60.html'
     with ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(task,urls.items()))
     def positions(d):
         s=get('https://www.taifex.com.tw/cht/3/futContractsDate?queryDate='+d.replace('-','/'))
         rows=Tables(s).rows
-        if d==last:print('WATCH positions',str(rows[5:10])[:640],re.findall('.{0,55}'+d.replace('-','/')+'.{0,40}',s)[:3])
-        if d.replace('-','/') not in s:return
+
+        if '日期'+d.replace('-','/') not in re.sub(r'\s+','',re.sub('<[^>]*>','',s)):return
         result={};symbol=None
         for a in rows:
             if len(a)==15:
@@ -199,13 +224,13 @@ def update():
             r=json.loads(get(tw+path+q+extra))
             if r.get('stat')!='OK' or day(r['date'])!=d:raise ValueError('bad date')
             return r
-        if d not in feeds.get('volume',{}):
+        if d not in feeds.get('totalAmount',{}):
             a=report('afterTrading/MI_INDEX','&type=ALLBUT0999')
             for t in a['tables']:
                 if '成交統計' in t.get('fields',[]):
-                    if d==last:print('WATCH volume',str(t['data'][-4:])[:330])
+
                     for x in t['data']:
-                        if '合計' in x[0] and not x[0].startswith('小計'):put('volume',d,num(x[1]))
+                        if x[0].startswith('總計'):put('totalAmount',d,num(x[1]))
                 if '股票' in t.get('fields',[]) and '整體市場' in t['fields']:
                     up,dn,flat=[list(map(int,re.findall(r'\d+',x[2].replace(',','')))) for x in t['data'][:3]]
                     put('counts',d,[up[0],dn[0],flat[0],up[1],dn[1]])
@@ -220,9 +245,9 @@ def update():
                 if r['fields'][12]=='當日餘額' and len(r['data'])>700:put('borrow',d,sum(num(x[12]) for x in r['data'] if re.fullmatch('[0-9A-Z]{4,8}',x[0].strip())))
     def backfill(fn):
         started=time.monotonic()
-        for d in reversed(dates[-22:]):
+        for d in reversed(dates[-23:]):
             if time.monotonic()-started>85:break
-            if fn==positions and d in feeds.get('positions',{}):continue
+            if fn==positions and len(feeds.get('positions',{}).get(d,{}).get('TX',{}))==3 and len(feeds.get('positions',{}).get(d,{}).get('MTX',{}))==3:continue
             try:fn(d)
             except Exception as e:print('WATCH gap',d,fn.__name__,str(e)[:85])
             time.sleep(1)

@@ -59,7 +59,7 @@
 <link rel="stylesheet" href="tools.css"/>
 <script src="institutional.js" defer></script>
 <script src="etf_simulator.js" defer></script>
-<script src="market.js?v=trend3" defer></script>
+<script src="market.js?v=watch11a" defer></script>
 <script>
 /* Trade Compass v1.4.9 - IndexedDB public holdings cache.
  * This cache never requests issuer websites: it stores already verified published
@@ -130,6 +130,19 @@ global.TradeCompassETFCache={getSnapshot,putSnapshot,getManifest,putManifest,sta
 .tr-root th:first-child{z-index:3}
 .tr-root tbody tr:hover td{background:#f2faf9}
 @media(max-width:800px){.tr-cards{grid-template-columns:1fr}.tr-panel,.tr-cards section{padding:13px}.tr-root :is(th,td){padding:9px 7px}.tr-controls{gap:7px}.tr-controls label{min-width:0}.tr-controls .field{padding:7px;min-width:110px}.tr-root td:first-child small{max-width:110px;white-space:normal}.tr-root .tr-cards strong{font-size:21px}}
+</style>
+<style>
+#risk{border-top:4px solid #087d76}
+#risk .tr-cards strong{font-size:clamp(17px,1.5vw,22px);margin:5px 0;color:#133b50}
+#risk .tr-cards section{padding:14px;box-shadow:none;border-radius:12px}
+#risk .tr-cards b{font-size:13px;color:#386078}
+.w11{border-top:1px solid #dce7ed;padding:4px 0}
+.w11 summary{font-weight:750;font-size:15px;cursor:pointer;color:#164459;padding:13px 0}
+.w11 summary::marker{color:#07847b}
+.w11-chart{background:#f5f9fb;padding:13px;border-radius:12px;margin:12px 0}
+.w11-chart svg{display:block;width:100%;max-height:245px}
+#risk .tr-scroll{max-height:355px}
+@media(max-width:800px){#risk .tr-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#risk .tr-cards section{padding:10px}#risk .tr-cards strong{font-size:16px}#risk .tr-cards small{font-size:11px}#risk .tr-scroll :is(td,th):first-child{max-width:126px;white-space:normal}}
 </style>
 </head>
 <body>
