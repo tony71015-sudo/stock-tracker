@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm');
-const files={};
+
 const events={}; const context={window:{},document:{addEventListener:(k,f)=>events[k]=f},fetch:async url=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(url.split('?')[0],'utf8'))})};
 vm.runInNewContext(fs.readFileSync('market.js','utf8').replace('window.TradeCompassTrend={html}', 'window.TradeCompassTrend={S,load,html,price,flag,review,composition,sector}'),context);
 const api=context.window.TradeCompassTrend;
@@ -28,6 +28,7 @@ for(const subject of ['TAIEX','0050','2330']){
  assert(api.review(i).includes('待驗證')||api.review(i).includes('不足'));
  }
 }
+if(s.base<'2026-09-02'&&s.end>='2026-09-02'&&html.includes('data-tr-stock="6669"')) assert(html.includes('跨除權或異常價差'));
 assert.equal(api.flag(null,5),null);assert.equal(api.flag(-5,5),0);
 console.log('PASS');
 })();

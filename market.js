@@ -106,12 +106,23 @@ async function load(){
  const priceDays=calendar.filter(d=>archive.closes[d]).reverse();
  const ends=priceDays.filter(d=>d>=funds.at(-1)&&d>priceDays.at(-1));
  if(!ends.length)throw Error('可比較的持股與收盤日期不足');
- Object.assign(S,{archive,calendar,funds,priceDays,ends,index:Object.fromEntries(index.rows),flow:Object.fromEntries((flow?.records||[]).map(r=>[r.date,r.actors])),etf:Object.fromEntries((etf?.rows||[]).map(([d,p])=>[d,d<'2025-06-18'?p/4:p])),end:ends[0],base:priceDays.find(d=>d<ends[0]),check:'',filter:'全部',status:'ready'});
+ // Quarantine breaks without inferring an adjustment ratio from the price.
+ const breaks={};
+ for(let j=1;j<calendar.length;j++){
+   const d=calendar[j],prior=archive.closes[calendar[j-1]];
+   if(!prior||!archive.closes[d])continue;
+   for(const [c,p] of Object.entries(archive.closes[d])){
+     if(prior[c]>0 && Math.abs(p/prior[c]-1)>0.20)(breaks[c]??=[]).push(d);
+   }
+ }
+ if(archive.closes['2026-09-02'])breaks['6669']=[...new Set([...(breaks['6669']||[]),'2026-09-02'])];
+ Object.assign(S,{breaks,archive,calendar,funds,priceDays,ends,index:Object.fromEntries(index.rows),flow:Object.fromEntries((flow?.records||[]).map(r=>[r.date,r.actors])),etf:Object.fromEntries((etf?.rows||[]).map(([d,p])=>[d,d<'2025-06-18'?p/4:p])),end:ends[0],base:priceDays.find(d=>d<ends[0]),check:'',filter:'全部',status:'ready'});
  }catch(e){S.status='error';S.error=e.message}
  redraw();
 }
 function price(c,d){return c==='TAIEX'?S.index[d]:c==='0050'?S.etf[d]:S.archive.closes[d]?.[c]}
-function delta(c,i,n){return change(price(c,S.calendar[i-n]),price(c,S.calendar[i]))}
+function broken(c,a,b){return c!=="0050"&&S.breaks[c]?.some(d=>a<d&&d<=b)}
+function delta(c,i,n){return broken(c,S.calendar[i-n],S.calendar[i])?null:change(price(c,S.calendar[i-n]),price(c,S.calendar[i]))}
 function signals(code,i){return rules.map(([,n,t])=>flag(delta(code,i,n),t))}
 function overview(i){
  const value=S.index[S.end],daily=delta('TAIEX',i,1),flow=S.flow[S.end],votes=signals('TAIEX',i);
@@ -133,7 +144,7 @@ function composition(i){
  const fday=S.funds.find(d=>d<=S.end),fund=S.archive.funds[fday],latest=S.priceDays[0];
  const stocks=Object.entries(fund.stocks).map(([c,[name,w]])=>{
  const a=price(c,S.base),b=price(c,S.end);
- return {c,name,w,group:sector(c),a,b,ret:change(a,b),last:price(c,latest),votes:signals(c,i)};
+ return {c,name,w,group:sector(c),a,b,gap:broken(c,S.base,S.end),ret:broken(c,S.base,S.end)?null:change(a,b),last:price(c,latest),votes:signals(c,i)};
  });
  const sectors=[...new Set(stocks.map(r=>r.group))].map(group=>{
  const rows=stocks.filter(r=>r.group===group),w=rows.reduce((v,r)=>v+r.w,0);
@@ -150,9 +161,9 @@ function composition(i){
  <div class="tr-scroll"><table><thead><tr><th>主產業</th><th>檔數</th><th>權重</th><th>區間漲跌</th><th>短期</th><th>中期</th><th>長期</th></tr></thead><tbody>${sectors.map(r=>`<tr><td><button data-tr-group="${esc(r.group)}">${esc(r.group)}</button></td><td>${r.n}</td><td>${fmt(r.w)}%</td><td class="${tone(r.ret)}">${sign(r.ret)}</td>${voteCells(r)}</tr>`).join('')}</tbody></table></div></section>
  <section class="tr-panel" id="tr-stocks"><h2>0050 成分股 · 兩日比價</h2>
  <div class="tr-controls">${sel('filter','主產業',dates(['全部',...sectors.map(r=>r.group)]),S.filter)}${sel('order','排列方式',[['weight','權重優先'],['high','漲幅優先'],['low','跌幅優先'],['code','股票代號']],S.order)}</div>
- <p class="tr-note">點股票名稱可回測。現價採 ${latest} 最新收盤（元），非盤中報價。個股使用原始收盤，除息、減資、分割可能影響價差。最新價僅供參照，不參與歷史判斷。</p>
+ <p class="tr-note">點股票名稱可回測。現價採 ${latest} 最新收盤（元），非盤中報價。個股使用原始收盤，除息、減資、分割可能影響價差。跨緯穎 2026/09/02 除權或單日原始價差超過 20% 的個股區間，不算漲跌、燈號和回測。最新價僅供參照，不參與歷史判斷。</p>
  <div class="tr-scroll"><table><thead><tr><th>個股／主產業</th><th>現價<br>${latest.slice(5)}</th><th>查詢收盤<br>${S.end.slice(5)}</th><th>比較收盤<br>${S.base.slice(5)}</th><th>漲跌元</th><th>區間漲跌幅</th><th>單日漲跌幅</th><th>權重</th><th>短期</th><th>中期</th><th>長期</th></tr></thead>
- <tbody>${display.map(r=>`<tr><td><button data-tr-stock="${esc(r.c)}">${esc(r.c+' '+r.name)}</button><small>${esc(r.group)} ${esc(tags[r.c])}</small></td><td>${fmt(r.last)}</td><td>${fmt(r.b)}</td><td>${fmt(r.a)}</td><td class="${tone(r.ret)}">${sign(r.ret==null?null:r.b-r.a,'')}</td><td class="${tone(r.ret)}"><b>${sign(r.ret)}</b></td><td>${sign(delta(r.c,i,1))}</td><td>${fmt(r.w)}%</td>${voteCells(r)}</tr>`).join('')}</tbody></table></div></section>`;
+ <tbody>${display.map(r=>`<tr><td><button data-tr-stock="${esc(r.c)}">${esc(r.c+' '+r.name)}</button><small>${esc(r.group)} ${esc(tags[r.c])}</small></td><td>${fmt(r.last)}</td><td>${fmt(r.b)}</td><td>${fmt(r.a)}</td><td class="${tone(r.ret)}">${sign(r.ret==null?null:r.b-r.a,'')}</td><td class="${tone(r.ret)}"><b>${r.gap?'跨除權或異常價差':sign(r.ret)}</b></td><td>${sign(delta(r.c,i,1))}</td><td>${fmt(r.w)}%</td>${voteCells(r)}</tr>`).join('')}</tbody></table></div></section>`;
 }
 
 function review(i){
@@ -166,7 +177,7 @@ function review(i){
   if(ok(v))inputs.push(j);
  }
  const test=j=>{
- const d=cal[j],later=cal[j+n],v=delta(c,j,n),p=price(c,d),pred=flag(v,t),future=j+n<=i?price(c,later):null,actual=change(p,future);
+ const d=cal[j],later=cal[j+n],v=delta(c,j,n),p=price(c,d),pred=flag(v,t),future=j+n<=i?price(c,later):null,actual=broken(c,d,later)?null:change(p,future);
  const low=p*(1-t/100),high=p*(1+t/100);
  return {d,v,p,pred,actual,later,future,low,high,hit:ok(actual)?pred===flag(actual,t):null};
  };
@@ -182,9 +193,9 @@ function review(i){
  <p>以判斷日前 ${n} 個交易日到當日收盤的漲跌幅為依據。超過 +${t}% 判偏多，低於 −${t}% 判偏空，其餘中立。假設未來 ${n} 個交易日延續相同區間，期末以相同門檻驗證。</p>
  ${a?`<div class="tr-cards"><section><small>${a.d} · 當時收盤 ${fmt(a.p)}</small><p>過去 ${n} 日 ${sign(a.v)}</p>${badge(a.pred)} 預設方向</section>
  <section><small>按當時價格換算的驗證條件</small><strong>${a.pred>0?'高於 '+fmt(a.high):a.pred<0?'低於 '+fmt(a.low):fmt(a.low)+' ～ '+fmt(a.high)}</strong><small>門檻按原值計算，非合理價估值</small></section>
- <section><small>${a.later&&selected+n<=i?a.later+' · 期末收盤 '+fmt(a.future):'尚未到期'}</small><strong>${a.hit==null?(selected+n>i?'待驗證':'期末缺價'):a.hit?'符合':'未符合'}</strong><small>實際變化 ${sign(a.actual)}</small></section></div>`:'<p>目前價格歷史不足以產生此週期的判斷。</p>'}
+ <section><small>${a.later&&selected+n<=i?a.later+' · 期末收盤 '+fmt(a.future):'尚未到期'}</small><strong>${a.hit==null?(selected+n>i?'待驗證':'缺價或異常價差'):a.hit?'符合':'未符合'}</strong><small>實際變化 ${sign(a.actual)}</small></section></div>`:'<p>目前價格歷史不足以產生此週期的判斷。</p>'}
  <p><b>歷史符合率 ${score}</b>（${correct}／${total}） · 每次都判偏多的符合率 ${benchmark}。 ${!total?'尚無完整樣本。':total<30?'樣本少於 30，僅作紀錄。':correct>baseline?'本段樣本高於基準，仍需後續驗證。':'本段樣本未勝過固定偏多。'}</p>
- <p class="tr-note">以查詢日為截止，向前最多 1,260 個交易日，每 ${n} 日取一筆不重疊樣本，缺價略過。單次選日與統計抽樣可不同。這是以現在設定重建的歷史模擬，非當時留存的預測。0050 已調整 2025 年分割，未計股息和成本。歷史符合率不代表未來上漲機率。個股以查詢日名單選取，可能有存續偏差。</p></section>`;
+ <p class="tr-note">以查詢日為截止，向前最多 1,260 個交易日，每 ${n} 日取一筆不重疊樣本，缺價或異常價差略過。單次選日與統計抽樣可不同。這是以現在設定重建的歷史模擬，非當時留存的預測。0050 已調整 2025 年分割，未計股息和成本。歷史符合率不代表未來上漲機率。個股以查詢日名單選取，可能有存續偏差。</p></section>`;
 }
 const macroList=[
  ['費城半導體','Y:^SOX'],['小那期貨','Y:NQ=F'],['台積電 ADR','Y:TSM'],['NVIDIA','Y:NVDA'],['那斯達克','Y:^IXIC','NASDAQCOM'],['S&P 500','Y:^GSPC','SP500'],['VIX','Y:^VIX','VIXCLS'],['WTI 原油','Y:CL=F','DCOILWTICO'],['美元兌台幣','Y:TWD=X','DEXTAUS'],['美元指數','Y:DX-Y.NYB'],['長天期美債 ETF','Y:TLT'],
@@ -231,4 +242,8 @@ document.addEventListener('click',e=>{
  S.end=S.ends[0];S.base=S.priceDays.find(d=>d<S.end);S.filter='全部';S.check='';redraw();
 });
 window.TradeCompassTrend={html};
+if(typeof location!=='undefined' && new URLSearchParams(location.search).get('page')==='trend0050'){
+ const open=()=>window.TradeCompassBridge?.navigate('trend0050');
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',open,{once:true});else open();
+}
 })();
