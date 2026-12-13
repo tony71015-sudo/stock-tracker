@@ -77,7 +77,7 @@ def update(dated_twse):
     failures=0
     for day in reversed(sessions[-280:]):
         if day in archive:continue
-        if time.monotonic()-started>205 or failures>=4:break
+        if time.monotonic()-started>70 or failures>=4:break
         time.sleep(1.1)
         try:
             items,_=dated_twse(dt.date.fromisoformat(day))

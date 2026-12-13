@@ -248,3 +248,5 @@ if(typeof location!=='undefined' && new URLSearchParams(location.search).get('pa
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',open,{once:true});else open();
 }
 })();
+
+// V1.1 feeds run independently of trend scoring.
