@@ -210,9 +210,10 @@ function macro(){
  const series=m[key], [d,v]=series.at(-1),prev=series.at(-2)[1],diff=v-prev;
  const rate=['DGS2','DGS10','FEDFUNDS','UNRATE'].includes(key),jobs=['PAYEMS','UNEMPLOY','ICSA'].includes(key);
  const bls={CPIAUCSL:'CUSR0000SA0',CPILFESL:'CUSR0000SA0L1E',PAYEMS:'CES0000000001',UNRATE:'LNS14000000',UNEMPLOY:'LNS13000000'};
+ const gap=bls[key]&&new Date(d)-new Date(series.at(-2)[0])>32*86400000;
  const link=bls[key]?'https://data.bls.gov/timeseries/'+bls[key]:key.startsWith('DGS')?'https://home.treasury.gov/resource-center/data-chart-center/interest-rates':key.startsWith('Y:')?'https://finance.yahoo.com/quote/'+encodeURIComponent(key.slice(2))+'/':'https://fred.stlouisfed.org/series/'+key;
  const year=['CPIAUCSL','CPILFESL','PCEPI','M2SL','GDPC1'].includes(key)?change(series.find(([date])=>date===String(Number(d.slice(0,4))-1)+d.slice(4))?.[1],v):null;
- return `<tr><td><a href="${link}" target="_blank" rel="noopener noreferrer">${name}</a></td><td>${esc(d)}</td><td>${fmt(v)}${rate?'%':''}</td><td>${rate?sign(diff,' 百分點'):jobs?sign(diff,''):sign(change(prev,v))}</td><td>${sign(year)}</td></tr>`;
+ return `<tr><td><a href="${link}" target="_blank" rel="noopener noreferrer">${name}</a></td><td>${esc(d)}</td><td>${fmt(v)}${rate?'%':''}</td><td>${gap?'前月缺值':rate?sign(diff,' 百分點'):jobs?sign(diff,''):sign(change(prev,v))}</td><td>${sign(year)}</td></tr>`;
  }).join('');
  return `<section class="tr-panel"><h2>全球市場與總經 · 最新資料</h2><p class="tr-note">此區固定顯示最新取得的觀測值，不隨歷史日期回切，也不參與回測。月、季資料日期代表統計期，非公布日。市場報價可能延遲，點擊名稱可查來源。美元兌台幣上升代表台幣貶值。</p>
  <div class="tr-scroll"><table><thead><tr><th>指標</th><th>觀測日期</th><th>數值</th><th>較前一期</th><th>年增率</th></tr></thead><tbody><tr><td><a target="_blank" rel="noopener noreferrer" href="https://www.stat.gov.tw/">台灣 CPI 年增率</a></td><td>${esc(month)}</td><td>—</td><td>—</td><td>${sign(cpi[month])}</td></tr>${rows}</tbody></table></div></section>`;
