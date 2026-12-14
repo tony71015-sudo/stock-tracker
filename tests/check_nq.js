@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert').strict;
-const ctx={window:{},document:{addEventListener(){}},fetch:async path=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.split('?')[0]))})};
+const ctx={queueMicrotask:()=>{},window:{},document:{addEventListener(){}},fetch:async path=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.split('?')[0]))})};
 vm.runInNewContext(fs.readFileSync('market.js','utf8').replace('window.TradeCompassTrend={html}', 'window.TradeCompassTrend={S,load,nqPairs,nqReport,nq,nqPage}'),ctx);
 (async()=>{
  const {S,load,nqPairs,nqReport,nq,nqPage}=ctx.window.TradeCompassTrend;

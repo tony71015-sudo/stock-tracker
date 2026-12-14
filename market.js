@@ -171,19 +171,68 @@ function nqReport(){
  if(a.length>1)html+='<div class="w11-chart"><b style="color:#3656c5">小那</b>　<b style="color:#00796d">'+name+'</b>　配對日漲跌幅<svg viewBox="0 0 600 196" role="img" aria-label="小那與台股逐日漲跌幅對照"><path stroke="#adbccc" stroke-dasharray="4 4" d="M50 91 H585"/><g font-size="12" fill="#52697b"><text x="0" y="21">'+fmt(max)+'%</text><text x="10" y="95">0%</text><text x="0" y="166">−'+fmt(max)+'%</text><text x="50" y="190">'+a[0].d+'</text><text x="585" y="190" text-anchor="end">'+last.d+'</text></g><g stroke-width="1.8" fill="none"><polyline stroke="#3656c5" points="'+line('x')+'"/><polyline stroke="#00796d" points="'+line('y')+'"/></g></svg></div>';
  return html+'<div class="tr-scroll"><table><thead><tr><th>台股日</th><th>結果</th><th>小那漲跌</th><th>'+name+'漲跌</th><th>美國日</th><th>小那日價</th><th>'+name+'收盤</th></tr></thead><tbody>'+a.reverse().map(t=>'<tr><td>'+t.d+'</td><td>'+label(t)+'</td><td>'+sign(t.x)+'</td><td>'+sign(t.y)+'</td><td>'+t.date+'</td><td>'+fmt(t.v)+'</td><td>'+fmt(t.last)+'</td></tr>').join('')+'</tbody></table></div>';
 }
+const intraday={data:{},time:'',failed:false,busy:false,timer:0};
+const twTime=ms=>new Date(ms+28800000).toISOString().slice(0,19).replace('T',' ');
+function mergeTicks(data){
+ for(const k of ['NQ','TAIEX','0050']){
+  const v=data?.[k];
+  if(!ok(v?.prev)||v.prev<=0||!Array.isArray(v.points)||!v.points.length||!v.points.every(([t,p])=>ok(t)&&t>0&&t<Date.now()/1000+60&&ok(p)&&p>0))continue;
+  if(v.points.at(-1)[0]>=(intraday.data[k]?.points.at(-1)[0]||0))intraday.data[k]=v;
+ }
+}
+async function refreshTicks(){
+ if(intraday.busy||!window.TradeCompassBridge?.isPage('nqLive'))return;
+ clearTimeout(intraday.timer);
+ intraday.busy=true;
+ const ctl=new AbortController(),stop=setTimeout(()=>ctl.abort(),10000);
+ try{
+  const r=await fetch('https://raw.githubusercontent.com/tony71015-sudo/stock-tracker/nq-quotes/quotes.json?slot='+Math.floor(Date.now()/120000),{cache:'no-store',signal:ctl.signal,credentials:'omit'});
+  if(!r.ok)throw Error();
+  const data=await r.json();if(!data.NQ)throw Error();
+  mergeTicks(data);intraday.failed=false;
+ }catch{intraday.failed=true}
+ finally{
+  clearTimeout(stop);intraday.busy=false;intraday.time=twTime(Date.now()).slice(11);
+  const el=document.querySelector('.nq-charts');
+  if(el&&window.TradeCompassBridge?.isPage('nqLive')){
+   el.innerHTML=nqCharts();
+   intraday.timer=setTimeout(refreshTicks,120000);
+  }
+ }
+}
 function nqCharts(){
- const chart=(symbol,name)=>{
- const conf={symbol,interval:nq.interval,timezone:'Asia/Taipei',theme:'light',style:'3',locale:'zh_TW',allow_symbol_change:false,hide_top_toolbar:false,hide_side_toolbar:true,withdateranges:false,save_image:false,autosize:true,calendar:false,studies:[],support_host:'https://www.tradingview.com'};
- const src='https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=zh_TW#'+encodeURIComponent(JSON.stringify(conf));
- return '<section><div class="tr-row"><b>'+name+'</b><a target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/symbols/'+encodeURIComponent(symbol.replace(':','-'))+'/">TradingView ↗</a></div><iframe title="'+name+' 動態走勢" src="'+esc(src)+'" loading="eager"></iframe></section>';
+ mergeTicks(S.archive?.intraday);
+ const chart=(key,symbol,name)=>{
+ const q=intraday.data[key],daily=nq.interval==='D';
+ const start='<section><div class="tr-row"><b>'+name+'</b><a target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/symbols/'+encodeURIComponent(symbol.replace(':','-'))+'/">TradingView ↗</a></div>';
+ let pts=[],prev;
+ if(daily&&S.status==='ready'){
+  pts=key==='NQ'?nqSeries().slice(-60):S.calendar.slice(-60).map(d=>[d,price(key,d)]).filter(x=>ok(x[1]));
+  prev=pts.at(-2)?.[1];
+ }else if(!daily&&q){
+  const bins=new Map();
+  for(const [t,p] of q.points)bins.set(Math.floor(t/(60*Number(nq.interval))),[twTime(t*1000),p]);
+  pts=[...bins.values()];prev=q.prev;
+ }
+ if(!pts.length)return start+'<p>'+(intraday.time?'暫無報價，請點上方行情連結。':'讀取報價中…')+'</p></section>';
+ const [date,v]=pts.at(-1),ret=change(prev,v),low=Math.min(...pts.map(x=>x[1])),high=Math.max(...pts.map(x=>x[1]));
+ const y=n=>high===low?95:24+134*(high-n)/(high-low),x=j=>12+426*j/Math.max(1,pts.length-1);
+ const color=ret<0?'#b12d41':'#00796d';
+ const tick=t=>daily?t.slice(5):t.slice(11,16);
+ const age=daily?0:Math.floor((Date.now()/1000-q.points.at(-1)[0])/60);
+ return start+'<div class="nq-price"><strong>'+fmt(v)+'</strong> <b class="'+tone(ret)+'">'+sign(ret)+'</b><small>'+date+(daily?' · 交易日':' · 台北時間 · '+(age>30?'休市或報價較舊':'延遲行情'))+'</small></div>'+
+ '<svg role="img" aria-label="'+name+'走勢" viewBox="0 0 450 196"><path stroke="#dee8f0" d="M12 24 H438 M12 91 H438 M12 158 H438"/><polyline fill="none" stroke="'+color+'" stroke-width="2.2" points="'+pts.map((z,j)=>[x(j),y(z[1])].join(',')).join(' ')+'"/><circle cx="'+x(pts.length-1)+'" cy="'+y(v)+'" r="4" fill="'+color+'"/><g fill="#455f71" font-size="13"><text x="12" y="16">'+fmt(high)+'</text><text x="12" y="174">'+fmt(low)+'</text><text x="12" y="191">'+tick(pts[0][0])+'</text><text text-anchor="end" x="438" y="191">'+tick(date)+'</text></g></svg>'+
+ '<small>前收 '+fmt(prev)+'　'+(daily?'最近 '+pts.length+' 筆日線':nq.interval+' 分鐘取樣 · '+pts.length+' 筆')+'</small></section>';
  };
- return chart('CME_MINI:NQ1!','小那 NQ')+chart(nq.target==='0050'?'TWSE:0050':'TWSE:IX0001',nq.target==='0050'?'元大台灣50':'台股加權指數');
+ return chart('NQ','CME_MINI:NQ1!','小那 NQ')+chart(nq.target,nq.target==='0050'?'TWSE:0050':'TWSE:IX0001',nq.target==='0050'?'元大台灣50':'台股加權指數')+
+ '<small style="grid-column:1/-1">'+(nq.interval==='D'?'日線依原市場交易日排列。':(intraday.failed?'本次連線失敗，保留已取得資料。':'')+(intraday.time?'最近查詢 '+intraday.time:'正在查詢…')+' · 報價時間見各圖，兩地交易時段不同。')+'</small>';
 }
 function nqPage(){
+ queueMicrotask(refreshTicks);
  if(S.status==='idle')load();
  return '<div class="tr-root"><div class="head"><div><div class="eyebrow">NASDAQ 100 ／ TAIWAN</div><h1>小那與台股即時動態</h1></div><button class="btn" data-nq-refresh>重新查詢</button></div>'+
  '<div class="tr-controls"><label>台灣標的<select class="field" data-nq="target">'+opts([['TAIEX','加權指數'],['0050','0050 元大台灣50']],nq.target)+'</select></label><label>圖表週期<select class="field" data-nq="interval">'+opts([['5','5 分'],['15','15 分'],['60','1 小時'],['D','日線']],nq.interval)+'</select></label><a href="#nq-test">查看歷史驗證 ↓</a></div>'+
- '<p class="tr-note">TradingView 動態圖表 · 台北時間。報價可能延遲或受授權限制，休市顯示最後行情。週期為每根 K 線長度，報價時間以圖內為準。若圖表無法載入，可使用各圖上方的行情連結。</p>'+
+ '<p class="tr-note">Yahoo Finance 延遲行情，交易時段約每 10 分鐘排程擷取，頁面每 2 分鐘檢查。來源、排程及快取可能延遲，休市保留最後一筆。點各圖右上角可另查 TradingView。</p>'+
  '<div class="nq-charts">'+nqCharts()+'</div><section class="tr-panel" id="nq-test">'+(S.status==='error'?'歷史資料讀取失敗，請重新查詢。':nqReport())+'</section></div>';
 }
 document.addEventListener('change',e=>{
@@ -196,7 +245,7 @@ document.addEventListener('change',e=>{
  if(charts&&['target','interval'].includes(key))charts.innerHTML=nqCharts();
 });
 document.addEventListener('click',e=>{
- if(e.target.closest('[data-nq-refresh]')&&S.status!=='loading'){nq.end='';load();redraw()}
+ if(e.target.closest('[data-nq-refresh]')&&S.status!=='loading'){refreshTicks();load();redraw()}
 });
 window.TradeCompassNQ={html:nqPage};
 function signals(code,i){return rules.map(([,n,t])=>flag(delta(code,i,n),t))}

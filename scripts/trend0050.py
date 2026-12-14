@@ -120,6 +120,12 @@ def update(dated_twse):
             if key<=str(dt.date.today())[:7] and float(v)<100:cpi[key]=float(v)*(-1 if '跌' in s else 1)
     except Exception as e:print('TREND CPI',str(e)[:90])
     out=dict(schema=1,twCpi=cpi,generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(),funds=funds,closes=archive,macro=macro)
+    try:
+        ticks=json.loads(remote('https://raw.githubusercontent.com/tony71015-sudo/stock-tracker/nq-quotes/quotes.json'))
+        out['intraday']={k:ticks[k] for k in ('TAIEX','0050','NQ') if k in ticks}
+    except Exception as e:
+        print('Intraday fallback',str(e)[:70])
+        out['intraday']=old.get('intraday',{})
     tmp=DEST.with_suffix('.tmp')
     tmp.write_text(json.dumps(out,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf8')
     tmp.replace(DEST)

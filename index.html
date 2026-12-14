@@ -59,7 +59,7 @@
 <link rel="stylesheet" href="tools.css"/>
 <script src="institutional.js" defer></script>
 <script src="etf_simulator.js" defer></script>
-<script src="market.js?v=nqlive1" defer></script>
+<script src="market.js?v=nqlive2" defer></script>
 <script>
 /* Trade Compass v1.4.9 - IndexedDB public holdings cache.
  * This cache never requests issuer websites: it stores already verified published
@@ -154,7 +154,7 @@ global.TradeCompassETFCache={getSnapshot,putSnapshot,getManifest,putManifest,sta
 .nq-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:12px}
 .nq-charts section{min-width:0;border:1px solid var(--line);border-radius:14px;background:white;overflow:hidden}
 .nq-charts .tr-row{padding:10px 14px}
-.nq-charts iframe{width:100%;border:0;height:clamp(315px,47vh,510px);display:block}
+.nq-charts svg{width:100%;display:block}.nq-charts section>small,.nq-price{padding:4px 14px 12px}.nq-price strong{font-size:26px;margin-right:8px}
 .nq-lead{padding:12px;background:#edf6fa;border-radius:10px}
 .w11{border-top:1px solid #dce7ed;padding:4px 0}
 .w11 summary{font-weight:750;font-size:15px;cursor:pointer;color:#164459;padding:13px 0}
