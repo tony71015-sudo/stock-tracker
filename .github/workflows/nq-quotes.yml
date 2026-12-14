@@ -1,0 +1,39 @@
+name: Intraday NQ and Taiwan snapshots
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/nq_quotes.py', '.github/workflows/nq-quotes.yml']
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * 1-5'
+    - cron: '4,14,24,34,44,54 22,23 * * 0'
+permissions:
+  contents: write
+concurrency:
+  group: trade-compass-quotes
+  cancel-in-progress: false
+jobs:
+  quotes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh independent public quote branch
+        shell: bash
+        run: |
+          set -eu
+          ref=refs/heads/nq-quotes
+          parent=()
+          if git ls-remote --exit-code --heads origin "$ref" >/dev/null; then
+            git fetch --depth=1 origin "$ref"
+            git show FETCH_HEAD:quotes.json > quotes.json
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+          python3 scripts/nq_quotes.py quotes.json
+          blob=$(git hash-object -w quotes.json)
+          tree=$(printf '100644 blob %s\tquotes.json\n' "$blob" | git mktree)
+          if [[ ${#parent[@]} -gt 0 && "$tree" = "$(git rev-parse FETCH_HEAD^{tree})" ]]; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m 'Refresh intraday market quotes')
+          git push origin "$commit:$ref"
