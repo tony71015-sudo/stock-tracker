@@ -27,11 +27,16 @@ def indicator(key):
             pairs=[(x['year']+'-'+x['period'][1:]+'-01',float(x['value'])) for x in result['data'] if x['period'].startswith('M') and x['period']!='M13' and str(x['value']).strip() not in ('','-','.','NA')]
         elif key.startswith('Y:'):
             code=key[2:]
-            url='https://query1.finance.yahoo.com/v8/finance/chart/'+quote(code)+'?range=3mo&interval=1d'
+            url='https://query1.finance.yahoo.com/v8/finance/chart/'+quote(code)+'?range='+('5y' if code=='NQ=F' else '3mo')+'&interval=1d'
             r=json.loads(remote(url))['chart']['result'][0]
             if r['meta']['symbol']!=code:raise ValueError('symbol')
             tz=ZoneInfo(r['meta']['exchangeTimezoneName'])
             pairs=[(dt.datetime.fromtimestamp(t,tz).date().isoformat(),v) for t,v in zip(r['timestamp'],r['indicators']['quote'][0]['close']) if v and v>0]
+            if code=='NQ=F':
+                # Never store a still-open US day as a completed input.
+                now=dt.datetime.now(ZoneInfo('America/Chicago'))
+                cutoff=now.date()-dt.timedelta(days=int(now.hour<17))
+                pairs=[(d,v) for d,v in pairs if d<=cutoff.isoformat() and dt.date.fromisoformat(d).weekday()<5]
         else:
             import re
             try:
@@ -44,7 +49,7 @@ def indicator(key):
                 rows=csv.reader(remote(url).splitlines())
                 if next(rows)[1]!=key:raise ValueError('unexpected CSV')
                 pairs=[(d,float(x)) for d,x in rows if x not in ('','.')]
-        values=sorted({dt.date.fromisoformat(d).isoformat():round(x,5) for d,x in pairs if math.isfinite(x) and d<=dt.date.today().isoformat()}.items())[-65:]
+        values=sorted({dt.date.fromisoformat(d).isoformat():round(x,5) for d,x in pairs if math.isfinite(x) and d<=dt.date.today().isoformat()}.items())[-(1300 if key=='Y:NQ=F' else 65):]
         if len(values)<2:raise ValueError('insufficient records')
         return key,values
     except Exception as e:
@@ -101,6 +106,9 @@ def update(dated_twse):
     if not macro.get('DGS10') or not macro.get('DGS2'):keys.extend(['DGS10','DGS2'])
     with ThreadPoolExecutor(max_workers=3) as pool:
         for key,values in pool.map(indicator,keys):
+            if key=='Y:NQ=F' and values:
+                macro[key]=values
+                continue
             if values and (not macro.get(key) or values[-1][0]>=macro[key][-1][0]):macro[key]=values
     print('TREND series',sorted(macro))
     import re, html

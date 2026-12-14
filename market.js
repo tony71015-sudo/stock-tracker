@@ -89,7 +89,7 @@ const badge=v=>`<span class="tr-chip ${v===null?'na':v===0?'flat':tone(v)}">${la
 const opts=(pairs,val)=>pairs.map(([v,t])=>`<option value="${esc(v)}" ${String(v)===String(val)?'selected':''}>${esc(t)}</option>`).join('');
 const sel=(id,title,pairs,val)=>`<label>${title}<select class="field" data-tr-field="${id}">${opts(pairs,val)}</select></label>`;
 const dates=a=>a.map(d=>[d,d]);
-const redraw=()=>{if(window.TradeCompassBridge?.isPage('trend0050')){window.TradeCompassBridge.render();if(typeof location!=='undefined'&&['#why','#risk'].includes(location.hash)&&!S.jumped&&S.status==='ready'){S.jumped=true;move(location.hash.slice(1))}}};
+const redraw=()=>{if(window.TradeCompassBridge?.isPage('nqLive')||window.TradeCompassBridge?.isPage('trend0050')){window.TradeCompassBridge.render();if(typeof location!=='undefined'&&['#why','#risk','#nq-test'].includes(location.hash)&&!S.jumped&&S.status==='ready'){S.jumped=true;move(location.hash.slice(1))}}};
 const day=d=>/^\d{4}-\d\d-\d\d$/.test(d);
 async function read(file){
  const r=await fetch('data/'+file+'.json?v='+Date.now(),{cache:'no-store'});
@@ -120,9 +120,85 @@ async function load(){
  }catch(e){S.status='error';S.error=e.message}
  redraw();
 }
-function price(c,d){return c==='TAIEX'?S.index[d]:c==='0050'?S.etf[d]:S.archive.closes[d]?.[c]}
+function price(c,d){return c==='TAIEX'?S.index[d]:c==='0050'?(S.etf[d]??S.archive.closes[d]?.['0050']):S.archive.closes[d]?.[c]}
 function broken(c,a,b){return c!=="0050"&&S.breaks[c]?.some(d=>a<d&&d<=b)}
 function delta(c,i,n){return broken(c,S.calendar[i-n],S.calendar[i])?null:change(price(c,S.calendar[i-n]),price(c,S.calendar[i]))}
+// Small Nasdaq futures: US session dates strictly earlier than the Taiwan close date.
+const nq={target:'TAIEX',span:60,end:'',interval:'15'};
+function nqSeries(){
+ return (S.archive.macro?.['Y:NQ=F']||[]).filter(([d,v])=>day(d)&&ok(v)&&v>0);
+}
+function nqPairs(code,end){
+ const us=nqSeries(),pairs=[],cal=S.calendar;
+ const close=d=>code==='TAIEX'?S.index[d]:S.etf[d]??S.archive.closes[d]?.['0050'];
+ let j=-1;
+ for(let i=1;i<cal.length&&cal[i]<=end;i++){
+  const d=cal[i],prev=cal[i-1];
+  while(j+1<us.length&&us[j+1][0]<d)j++;
+  if(j<1||us[j][0]<prev)continue;
+  const [date,v]=us[j],x=change(us[j-1][1],v),y=change(close(prev),close(d));
+  if(!ok(x)||!ok(y))continue;
+  pairs.push({date,d,v,x,y,last:close(d),same:!x||!y?null:x*y>0});
+ }
+ return pairs;
+}
+function nqReport(){
+ if(S.status!=='ready')return '<p>日線資料尚未載入。</p>';
+ const end=nq.end||S.calendar.at(-1),all=nqPairs(nq.target,end),a=all.slice(-nq.span),b=a.filter(t=>t.same!==null),n=b.length;
+ const name=nq.target==='0050'?'0050':'加權指數';
+ const picker=(key,label,entries,val)=>'<label>'+label+'<select class="field" data-nq="'+key+'">'+opts(entries,val)+'</select></label>';
+ let html='<div class="tr-row"><h2>小那與下一個台股交易日</h2><a href="?page=nqLive">開啟即時動態 ↗</a></div><div class="tr-controls">'+
+ picker('target','驗證標的',[['TAIEX','加權指數'],['0050','0050 元大台灣50']],nq.target)+
+ picker('span','最近配對',[20,60,120,250,1250].map(k=>[k,k+' 筆']),nq.span)+
+ picker('end','台股截止日',dates(S.calendar.filter(x=>x>=(nqSeries()[0]?.[0]||S.calendar.at(-1))).reverse()),end)+'</div>';
+ if(!a.length)return html+'<p>截至所選日期沒有完整配對，請改選日期或重新讀取。</p>';
+ const mean=arr=>arr.length?arr.reduce((s,v)=>s+v,0)/arr.length:null;
+ const mx=mean(a.map(t=>t.x)),my=mean(a.map(t=>t.y)),sum=fn=>a.reduce((s,t)=>s+fn(t),0);
+ const denom=Math.sqrt(sum(t=>(t.x-mx)**2)*sum(t=>(t.y-my)**2));
+ const corr=denom&&a.length>=3?sum(t=>(t.x-mx)*(t.y-my))/denom:null;
+ const hits=b.filter(t=>t.same).length,base=b.filter(t=>t.y>0).length;
+ const ratio=k=>n?fmt(k*100/n)+'%':'—';
+ const tile=(k,v,s)=>'<section><b>'+k+'</b><strong>'+v+'</strong><small>'+s+'</small></section>';
+ const last=a.at(-1),label=t=>t.same===null?'持平':t.same?'同向':'反向';
+ const cond=direction=>{const z=a.filter(t=>t.x*direction>0);return '小那'+(direction>0?'上漲':'下跌')+' '+z.length+' 次，'+name+'平均 '+sign(mean(z.map(t=>t.y)))};
+ html+='<p class="nq-lead">最近配對　美國 '+last.date+' 小那 <b>'+sign(last.x)+'</b> → 台灣 '+last.d+' '+name+' <b>'+sign(last.y)+'</b>（'+label(last)+'）</p>'+
+ '<div class="tr-cards">'+tile('漲跌同向率',ratio(hits),hits+'／'+n+' 組有方向')+tile('固定看漲基準',ratio(base),'相同樣本中台股上漲占比')+tile('漲跌幅相關係數',fmt(corr),a[0].d+' 至 '+last.d+' · '+a.length+' 組')+'</div>'+
+ '<p>'+cond(1)+'。'+cond(-1)+'。</p>'+
+ '<p class="tr-note">採 Yahoo Finance 小那連續期貨 NQ=F 的日變動，選前一台股交易日起、當日開盤前最近一個美國交易日。連假只取最後一日，沒有新美盤或缺價則略過。台股採收盤對前收，0050 未計配息。任一方持平不計同向率與基準。換月、休市與時差可能影響比較。'+
+ (a.length<nq.span?'可用資料少於選定筆數。':'')+(last.d!==end?'截止日未配對，最近一筆如上。':'')+'歷史同向率無法代表下一次上漲機率，未改動原有燈號。</p>';
+ const max=Math.max(.01,...a.flatMap(t=>[Math.abs(t.x),Math.abs(t.y)]));
+ const line=k=>a.map((t,j)=>[50+535*j/Math.max(1,a.length-1),91-t[k]*73/max].join(',')).join(' ');
+ if(a.length>1)html+='<div class="w11-chart"><b style="color:#3656c5">小那</b>　<b style="color:#00796d">'+name+'</b>　配對日漲跌幅<svg viewBox="0 0 600 196" role="img" aria-label="小那與台股逐日漲跌幅對照"><path stroke="#adbccc" stroke-dasharray="4 4" d="M50 91 H585"/><g font-size="12" fill="#52697b"><text x="0" y="21">'+fmt(max)+'%</text><text x="10" y="95">0%</text><text x="0" y="166">−'+fmt(max)+'%</text><text x="50" y="190">'+a[0].d+'</text><text x="585" y="190" text-anchor="end">'+last.d+'</text></g><g stroke-width="1.8" fill="none"><polyline stroke="#3656c5" points="'+line('x')+'"/><polyline stroke="#00796d" points="'+line('y')+'"/></g></svg></div>';
+ return html+'<div class="tr-scroll"><table><thead><tr><th>台股日</th><th>結果</th><th>小那漲跌</th><th>'+name+'漲跌</th><th>美國日</th><th>小那日價</th><th>'+name+'收盤</th></tr></thead><tbody>'+a.reverse().map(t=>'<tr><td>'+t.d+'</td><td>'+label(t)+'</td><td>'+sign(t.x)+'</td><td>'+sign(t.y)+'</td><td>'+t.date+'</td><td>'+fmt(t.v)+'</td><td>'+fmt(t.last)+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function nqCharts(){
+ const chart=(symbol,name)=>{
+ const conf={symbol,interval:nq.interval,timezone:'Asia/Taipei',theme:'light',style:'3',locale:'zh_TW',allow_symbol_change:false,hide_top_toolbar:false,hide_side_toolbar:true,withdateranges:false,save_image:false,autosize:true,calendar:false,studies:[],support_host:'https://www.tradingview.com'};
+ const src='https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=zh_TW#'+encodeURIComponent(JSON.stringify(conf));
+ return '<section><div class="tr-row"><b>'+name+'</b><a target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/symbols/'+encodeURIComponent(symbol.replace(':','-'))+'/">TradingView ↗</a></div><iframe title="'+name+' 動態走勢" src="'+esc(src)+'" loading="eager"></iframe></section>';
+ };
+ return chart('CME_MINI:NQ1!','小那 NQ')+chart(nq.target==='0050'?'TWSE:0050':'TWSE:IX0001',nq.target==='0050'?'元大台灣50':'台股加權指數');
+}
+function nqPage(){
+ if(S.status==='idle')load();
+ return '<div class="tr-root"><div class="head"><div><div class="eyebrow">NASDAQ 100 ／ TAIWAN</div><h1>小那與台股即時動態</h1></div><button class="btn" data-nq-refresh>重新查詢</button></div>'+
+ '<div class="tr-controls"><label>台灣標的<select class="field" data-nq="target">'+opts([['TAIEX','加權指數'],['0050','0050 元大台灣50']],nq.target)+'</select></label><label>圖表週期<select class="field" data-nq="interval">'+opts([['5','5 分'],['15','15 分'],['60','1 小時'],['D','日線']],nq.interval)+'</select></label><a href="#nq-test">查看歷史驗證 ↓</a></div>'+
+ '<p class="tr-note">TradingView 動態圖表 · 台北時間。報價可能延遲或受授權限制，休市顯示最後行情。週期為每根 K 線長度，報價時間以圖內為準。若圖表無法載入，可使用各圖上方的行情連結。</p>'+
+ '<div class="nq-charts">'+nqCharts()+'</div><section class="tr-panel" id="nq-test">'+(S.status==='error'?'歷史資料讀取失敗，請重新查詢。':nqReport())+'</section></div>';
+}
+document.addEventListener('change',e=>{
+ const key=e.target.dataset?.nq;
+ if(!['interval','target','span','end'].includes(key))return;
+ nq[key]=key==='span'?Number(e.target.value):e.target.value;
+ if(key==='target')document.querySelectorAll('[data-nq="target"]').forEach(el=>el.value=nq.target);
+ const root=document.getElementById('nq-test'),charts=document.querySelector('.nq-charts');
+ if(root&&key!=='interval')root.innerHTML=nqReport();
+ if(charts&&['target','interval'].includes(key))charts.innerHTML=nqCharts();
+});
+document.addEventListener('click',e=>{
+ if(e.target.closest('[data-nq-refresh]')&&S.status!=='loading'){nq.end='';load();redraw()}
+});
+window.TradeCompassNQ={html:nqPage};
 function signals(code,i){return rules.map(([,n,t])=>flag(delta(code,i,n),t))}
 
 // V1.1 observation panel. No dependency from the original trend rule or backtest.
@@ -446,8 +522,8 @@ function html(){
  if(S.status!=='ready')return heading+'<section class="panel tc-pad">'+(S.status==='error'?'無法載入分析資料 · '+esc(S.error):'正在核對交易日與持股…')+'</section>';
  const i=S.calendar.indexOf(S.end);
  return heading+`<div class="tr-root"><div class="tr-controls">${sel('end','查詢日',dates(S.ends),S.end)}${sel('base','比較日',dates(S.priceDays.filter(d=>d<S.end)),S.base)}
- <button class="btn" data-tr-latest>最新兩期</button><a href="#why">V1.2 漲跌解析</a><a href="#risk">V1.1 籌碼與風險</a><a href="#tr-stocks">成分股</a><a href="#tr-review">回推驗證</a></div>
- ${overview(i)}${explain(i)}${watch(i)}${composition(i)}${review(i)}${macro()}</div>`;
+ <button class="btn" data-tr-latest>最新兩期</button><a href="#why">V1.2 漲跌解析</a><a href="#risk">V1.1 籌碼與風險</a><a href="#tr-stocks">成分股</a><a href="#tr-review">回推驗證</a><a href="#nq-test">小那驗證</a><a href="?page=nqLive">即時動態 ↗</a></div>
+ ${overview(i)}${explain(i)}${watch(i)}${composition(i)}${review(i)}<section class="tr-panel" id="nq-test">${nqReport()}</section>${macro()}</div>`;
 }
 function move(id){document.getElementById(id)?.scrollIntoView({block:'start'})}
 document.addEventListener('change',e=>{
@@ -465,8 +541,8 @@ document.addEventListener('click',e=>{
  S.end=S.ends[0];S.base=S.priceDays.find(d=>d<S.end);S.filter='全部';S.check='';redraw();
 });
 window.TradeCompassTrend={html};
-if(typeof location!=='undefined' && new URLSearchParams(location.search).get('page')==='trend0050'){
- const open=()=>window.TradeCompassBridge?.navigate('trend0050');
+if(typeof location!=='undefined' && ['trend0050','nqLive'].includes(new URLSearchParams(location.search).get('page'))){
+ const open=()=>window.TradeCompassBridge?.navigate(new URLSearchParams(location.search).get('page'));
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',open,{once:true});else open();
 }
 })();
