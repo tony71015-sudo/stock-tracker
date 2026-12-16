@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-15T10:44:17.833743+00:00",
+  "updatedAt": "2026-12-16T06:26:37.625084+00:00",
   "funds": {
     "0050": {
       "name": "元大台灣50",
@@ -26,13 +26,14 @@
         "2026-12-09",
         "2026-12-10",
         "2026-12-11",
-        "2026-12-14"
+        "2026-12-14",
+        "2026-12-15"
       ],
-      "verifiedPortfolioCount": 21,
-      "portfolioLatest": "2026-12-14",
-      "indexDatesListed": 21,
+      "verifiedPortfolioCount": 22,
+      "portfolioLatest": "2026-12-15",
+      "indexDatesListed": 22,
       "priceFileExists": true,
-      "priceRowCountIfRowsSchema": 5772,
+      "priceRowCountIfRowsSchema": 5773,
       "dividendPolicy": "distributes",
       "dividendFileExists": true,
       "dividendEventCount": 32,
@@ -81,7 +82,7 @@
       "portfolioLatest": "2026-12-15",
       "indexDatesListed": 34,
       "priceFileExists": true,
-      "priceRowCountIfRowsSchema": 3326,
+      "priceRowCountIfRowsSchema": 3327,
       "dividendPolicy": "distributes",
       "dividendFileExists": true,
       "dividendEventCount": 25,
@@ -111,11 +112,12 @@
         "2026-12-09",
         "2026-12-10",
         "2026-12-11",
-        "2026-12-14"
+        "2026-12-14",
+        "2026-12-15"
       ],
-      "verifiedPortfolioCount": 21,
-      "portfolioLatest": "2026-12-14",
-      "indexDatesListed": 21,
+      "verifiedPortfolioCount": 22,
+      "portfolioLatest": "2026-12-15",
+      "indexDatesListed": 22,
       "priceFileExists": true,
       "priceRowCountIfRowsSchema": 208,
       "dividendPolicy": "no_distribution",
