@@ -1,4 +1,6 @@
-# Trade Compass 每週主動優化任務（Codex）
+# Trade Compass Codex 手動優化任務（選用）
+
+> 此指令僅供使用 ChatGPT Plus／Codex 額度時手動交付。每週免費 GitHub Actions 排程**不會**呼叫 Codex 或任何 AI API。
 
 你是 Trade Compass 的程式維護工程師。這是排程觸發的**單次、有限範圍**自動優化任務。請閱讀 README.md、.github/workflows/pr-checks.yml、scripts/validate_site.py 和現有測試後再動手。
 
