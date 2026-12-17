@@ -1,0 +1,173 @@
+name: Codex 每週自動優化（只建立待審核 PR）
+
+on:
+  schedule:
+    # Every Saturday 10:00 Asia/Taipei (02:00 UTC)
+    - cron: '0 2 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trade-compass-codex-weekly-optimization
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    name: Codex proposes one bounded improvement
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      has_changes: ${{ steps.patch.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require separately configured OpenAI API key
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Set repository Actions secret OPENAI_API_KEY before enabling this paid Codex run."
+            exit 1
+          fi
+      - name: Codex - inspect, improve and test locally
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':workspace'
+          safety-strategy: drop-sudo
+          allow-bots: true
+          prompt-file: .github/codex/auto-optimize-prompt.md
+      - name: Enforce small safe change scope
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import subprocess
+          import sys
+
+          def git(*args):
+              return subprocess.check_output(["git", *args]).decode("utf-8").strip("\0").split("\0")
+
+          tracked = [x for x in git("diff", "--name-only", "-z", "HEAD") if x]
+          untracked = [x for x in git("ls-files", "--others", "--exclude-standard", "-z") if x]
+          deleted = [x for x in git("diff", "--diff-filter=D", "--name-only", "-z", "HEAD") if x]
+          changed = sorted(set(tracked + untracked))
+
+          def approved(name):
+              p = PurePosixPath(name)
+              if p.is_absolute() or ".." in p.parts:
+                  return False
+              if len(p.parts) == 1:
+                  return name == "index.html" or p.suffix in (".js", ".css")
+              if len(p.parts) == 2 and p.parts[0] == "tests":
+                  return p.suffix in (".py", ".js")
+              return name == "scripts/validate_site.py"
+
+          unsafe = [x for x in changed if not approved(x)]
+          if unsafe or deleted:
+              print("Rejected out-of-scope changes:", unsafe, "deleted:", deleted)
+              sys.exit(1)
+          for path in untracked:
+              subprocess.check_call(["git", "add", "-N", "--", path])
+          print("Approved files:", changed if changed else "(no modifications)")
+          PY
+          git diff --check
+      - name: Validate full offline regression suite
+        run: python -B scripts/validate_site.py .
+      - name: Prepare proposed patch
+        id: patch
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/codex-proposal"
+          git diff --binary HEAD > "$RUNNER_TEMP/codex-proposal/changes.patch"
+          if [ -s "$RUNNER_TEMP/codex-proposal/changes.patch" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No evidence-backed safe optimization this week."
+          fi
+      - name: Upload limited patch only
+        if: steps.patch.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-proposed-patch
+          path: ${{ runner.temp }}/codex-proposal/changes.patch
+          retention-days: 7
+          if-no-files-found: error
+
+  publish-proposal:
+    name: Create reviewable PR, never publish directly
+    needs: propose
+    if: needs.propose.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-proposed-patch
+          path: ${{ runner.temp }}/codex-proposal
+      - name: Apply patch and verify scope without executing its code
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply --check "$RUNNER_TEMP/codex-proposal/changes.patch"
+          git apply "$RUNNER_TEMP/codex-proposal/changes.patch"
+          python - <<'PY'
+          from pathlib import PurePosixPath
+          import subprocess
+          import sys
+          raw = subprocess.check_output(["git", "diff", "--name-only", "-z", "HEAD"]).decode()
+          paths = [x for x in raw.split("\0") if x]
+          def approved(name):
+              p = PurePosixPath(name)
+              if p.is_absolute() or ".." in p.parts:
+                  return False
+              if len(p.parts) == 1:
+                  return name == "index.html" or p.suffix in (".js", ".css")
+              if len(p.parts) == 2 and p.parts[0] == "tests":
+                  return p.suffix in (".py", ".js")
+              return name == "scripts/validate_site.py"
+          if not paths or any(not approved(p) for p in paths):
+              sys.exit("Unsafe or empty patch, refusing to publish.")
+          PY
+          git diff --check
+      - name: Commit proposal to an isolated branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          BRANCH="codex/weekly-optimize-$GITHUB_RUN_ID"
+          git switch -c "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- index.html '*.js' '*.css' tests scripts/validate_site.py
+          git commit -m "chore: Codex weekly site optimization proposal"
+          git push origin "HEAD:$BRANCH"
+          echo "PROPOSAL_BRANCH=$BRANCH" >> "$GITHUB_ENV"
+      - name: Open draft pull request for review
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create \
+            --base main \
+            --head "$PROPOSAL_BRANCH" \
+            --draft \
+            --title "Codex 自動優化建議（${{ github.run_id }}）" \
+            --body "Codex 每週自動尋找一項低風險改善，已通過離線回歸測試。尚未修改正式網站。請確認金融數據、計算邏輯與手機版功能無回歸，再核准合併。此 PR 不具備自動合併權限。"
