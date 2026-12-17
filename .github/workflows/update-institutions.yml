@@ -16,6 +16,7 @@ on:
       - 'tools.css'
       - 'scripts/**'
       - 'data/active-etf/sources.json'
+      - 'data/index-etf/dividends/**'
       - '.github/workflows/update-institutions.yml'
   schedule:
     # 07:15 Asia/Taipei every day, including weekends after US Friday trading.
