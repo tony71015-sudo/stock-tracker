@@ -135,6 +135,8 @@ jobs:
           import sys
           raw = subprocess.check_output(["git", "diff", "--name-only", "-z", "HEAD"]).decode()
           paths = [x for x in raw.split("\0") if x]
+          untracked_raw = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z"]).decode()
+          paths += [x for x in untracked_raw.split("\0") if x]
           def approved(name):
               p = PurePosixPath(name)
               if p.is_absolute() or ".." in p.parts:
