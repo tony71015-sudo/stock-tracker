@@ -1,0 +1,119 @@
+# Free alternative to paid API-backed Codex automation.
+# This workflow uses deterministic, reviewable changes only. No AI inference or API key.
+name: 免費每週網站品質檢查與安全修正提案
+
+on:
+  schedule:
+    # Saturday 10:00 Asia/Taipei = Saturday 02:00 UTC.
+    - cron: '0 2 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trade-compass-weekly-free-maintenance
+  cancel-in-progress: false
+
+jobs:
+  check-and-propose:
+    name: Run tests and propose safe CSS formatting fixes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      has_changes: ${{ steps.patch.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run existing offline site validation
+        run: python -B scripts/validate_site.py .
+      - name: Apply deterministic low-risk CSS formatting
+        # No AI and no API credits. Only these two small stylesheets may change.
+        run: npx --yes prettier@3.6.2 --write -- institutional.css tools.css
+      - name: Ensure only authorized stylesheets were changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import subprocess
+          allowed = {"institutional.css", "tools.css"}
+          changed = set(filter(None, subprocess.check_output(
+              ["git", "diff", "--name-only", "HEAD"], text=True).splitlines()))
+          untracked = set(filter(None, subprocess.check_output(
+              ["git", "ls-files", "--others", "--exclude-standard"], text=True).splitlines()))
+          unexpected = (changed | untracked) - allowed
+          if unexpected:
+              raise SystemExit("Unexpected changes: " + repr(sorted(unexpected)))
+          print("Safe stylesheet changes:", sorted(changed))
+          PY
+          git diff --check
+      - name: Re-run all offline tests after formatting
+        run: python -B scripts/validate_site.py .
+      - name: Collect patch (or explicitly report no changes)
+        id: patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/free-maintenance"
+          git diff --binary HEAD -- institutional.css tools.css > "$RUNNER_TEMP/free-maintenance/styles.patch"
+          if [ -s "$RUNNER_TEMP/free-maintenance/styles.patch" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No safe formatting changes needed this week."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.patch.outputs.has_changes == 'true'
+        with:
+          name: free-maintenance-css-patch
+          path: ${{ runner.temp }}/free-maintenance/styles.patch
+          retention-days: 7
+
+  open-review:
+    name: Open reviewable PR (never push main)
+    needs: check-and-propose
+    if: needs.check-and-propose.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: free-maintenance-css-patch
+          path: ${{ runner.temp }}/free-maintenance
+      - name: Apply exact reviewed patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply --check "$RUNNER_TEMP/free-maintenance/styles.patch"
+          git apply "$RUNNER_TEMP/free-maintenance/styles.patch"
+          test -z "$(git diff --name-only -- . ':!institutional.css' ':!tools.css')"
+          git diff --check
+      - name: Create a draft PR from isolated branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="maintenance/free-css-$GITHUB_RUN_ID"
+          git switch -c "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- institutional.css tools.css
+          git commit -m "style: weekly low-risk stylesheet cleanup"
+          git push origin "HEAD:$BRANCH"
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "每週免費自動維護：CSS 格式修正（$GITHUB_RUN_ID）" \
+            --body "由 GitHub Actions 的免費規則型維護建立，不使用 AI 或任何額外 API 付費額度。只調整兩個 CSS 樣式檔的格式，已執行現有離線測試；此 PR 不會直接部署，請審核後合併。"
