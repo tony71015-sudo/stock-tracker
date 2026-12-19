@@ -401,8 +401,91 @@ document.addEventListener('click',e=>{if(e.target.closest?.('#refreshPortfolioQu
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&active==='overview')refreshPortfolioQuotes();});
 window.addEventListener('focus',()=>{if(active==='overview')refreshPortfolioQuotes();});
 setInterval(()=>{if(!document.hidden&&active==='overview')refreshPortfolioQuotes();},300000);
+function marginCompare(){
+ return `<style>
+ #mc{padding:clamp(12px,3vw,24px);margin-bottom:18px;color:#203c51;min-width:0}
+ #mc h2,#mc h3{margin:0 0 12px}#mc h3{font-size:16px;margin-top:20px}
+ #mc p,#mc label{font-size:13px;color:#52697c;line-height:1.65}
+ #mc .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+ #mc label{flex:1;min-width:126px}#mc .field{display:block;width:100%;min-width:0;font-size:14px;padding:7px}
+ #mc table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+ #mc th,#mc td{padding:10px 8px;border-bottom:1px solid #e5edf2;text-align:right}
+ #mc th{background:#eef4f8;color:#466278;font-size:13px}
+ #mc :is(td,th):first-child{text-align:left}
+ #mc .balance{background:#effaf8;font-weight:700}
+ #mc .rise{color:#b83243}#mc .fall{color:#08765a}
+ #mc .pick{padding:7px 10px;background:white;color:#365167;border:1px solid #ccdae4;border-radius:8px;cursor:pointer;font-size:14px}
+ #mc .pick[aria-pressed=true]{background:#096c68;color:white;border-color:#096c68}
+ #mc .symbol{border:0;background:none;text-align:left;padding:0;font:inherit;font-weight:700;color:#096c68;cursor:pointer;overflow-wrap:anywhere}
+ #mc small{display:block;color:#62778a;font-weight:400}
+ #mc .detail>td{background:#f7fafc;padding:6px}
+ #mc .foot{justify-content:center;align-items:center;margin-top:14px;font-size:13px}
+ @media(max-width:600px){#mc table{table-layout:fixed;font-size:12px}#mc td,#mc th{padding:9px 2px;white-space:normal;overflow-wrap:anywhere}#mc th{font-size:12px}#mc .pick{font-size:13px;padding:7px}#mc .detail>td{padding:2px}}
+ </style><section class="panel" id="mc"><h2>上市融資查詢</h2>
+ <div class="controls"><label>基準日 A<select class="field" id="mcA"></select></label><label>比較日 B<select class="field" id="mcB"></select></label></div>
+ <div id="mcStatus" role="status">讀取交易日…</div>
+ <div id="mcData" hidden><h3>上市大盤 · 億元</h3><div id="mcMarket"></div>
+ <p>每日增減＝當日餘額－該日的前日餘額。兩日差額＝B－A，依原始數字計算後再四捨五入。</p>
+ <h3>個股與 ETF · 交易單位</h3><div class="controls" id="mcTabs"></div>
+ <div class="controls" style="margin-top:12px"><label>標的類型<select class="field" id="mcType"><option value="">全部</option><option value="stock">股票（排除 00 開頭）</option><option value="fund">00 開頭商品</option></select></label><label>搜尋標的<input class="field" id="mcQuery" placeholder="代號或名稱"></label><label>排序<select class="field" id="mcSort"><option value="1">B 日由大到小</option><option value="0">A 日由大到小</option><option value="2">差額由大到小</option><option value="3">差額由小到大</option><option value="4">B 日由小到大</option></select></label></div>
+ <p id="mcInfo"></p><div id="mcList"></div><div id="mcPages" class="controls foot"></div>
+ <p>點選名稱展開全部指標。買進、賣出及償還列出任一天有該項交易的標的，同一檔可同時上榜。缺資料以「—」表示。名稱依最新行情，查無名稱時顯示代號。</p>
+ <a href="https://www.twse.com.tw/zh/trading/margin/mi-margn.html" target="_blank" rel="noopener">證交所融資融券餘額 ↗</a></div></section>`;
+}
+async function initMarginCompare(root){
+ const el=id=>root.querySelector('#mc'+id), a=el('A'), b=el('B'), status=el('Status');
+ const get=async path=>{const res=await fetch('https://raw.githubusercontent.com/tony71015-sudo/stock-tracker/main/data/'+path+'.json',{cache:'no-cache'});if(!res.ok)throw Error();return res.json()};
+ const labels=['融資買進','融資賣出','現金償還','前日餘額','融資餘額','每日增減','買賣超'];
+ const values=r=>Array.isArray(r)&&r.length>=5&&r.slice(0,5).every(Number.isFinite)?[...r.slice(0,5),r[4]-r[3],r[0]-r[1]]:[];
+ const diff=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)?y-x:null;
+ const cell=(n,money,signed=false)=>{if(!Number.isFinite(n))return '<td>—</td>';
+ const v=money?n/100000:n;
+ return '<td class="'+(signed&&n?(n>0?'rise':'fall'):'')+'">'+v.toLocaleString('zh-TW',{minimumFractionDigits:money?2:0,maximumFractionDigits:money?2:0,signDisplay:signed?'exceptZero':'auto'})+'</td>'};
+ const head=t=>'<thead><tr><th>'+t+'</th><th>A · '+a.value.slice(5)+'</th><th>B · '+b.value.slice(5)+'</th><th>差額 B−A</th></tr></thead>';
+ const cells=(x,y,money,k)=>cell(x,money,k>=5)+cell(y,money,k>=5)+cell(diff(x,y),money,true);
+ const summary=(x,y,money)=>'<table>'+head(money?'大盤':'指標')+'<tbody>'+[4,3,5,0,1,6,2].map(k=>'<tr class="'+(k===4?'balance':'')+'"><td>'+labels[k]+'</td>'+cells(x[k],y[k],money,k)+'</tr>').join('')+'</tbody></table>';
+ let names=new Map(),rows=[],metric=0,page=0,seq=0;
+ const norm=s=>s.normalize('NFKC').toUpperCase().replace(/臺/g,'台').trim();
+ function list(){
+ const q=norm(el('Query').value), order=Number(el('Sort').value),col=order===4?1:Math.min(order,2);
+ const type=el("Type").value;
+ const found=rows.filter(r=>(!type||r.code.startsWith("00")===(type==="fund"))&&(metric>2||r.x[metric]>0||r.y[metric]>0)&&norm(r.code+' '+r.name).includes(q));
+ const key=r=>[r.x[metric],r.y[metric],diff(r.x[metric],r.y[metric])][col];
+ found.sort((l,r)=>{const u=key(l),v=key(r);return (u==null?1:0)-(v==null?1:0)||(u==null||v==null?0:order>=3?u-v:v-u)||l.code.localeCompare(r.code)});
+ const total=Math.ceil(found.length/20);
+ el('Info').textContent=labels[metric]+' · 共 '+found.length+' 檔'+(metric===6?'（買進－賣出，未扣現金償還）':'');
+ el('List').innerHTML=total?'<table>'+head(labels[metric])+'<tbody>'+found.slice(page*20,page*20+20).map(r=>'<tr><td><button class="symbol" aria-expanded="false">'+E(r.name||r.code)+(r.name?'<small>'+E(r.code)+'</small>':'')+'</button></td>'+cells(r.x[metric],r.y[metric],false,metric)+'</tr><tr class="detail" hidden><td colspan="4">'+summary(r.x,r.y,false)+'</td></tr>').join('')+'</tbody></table>':'<p>沒有符合條件的標的。</p>';
+ el('Pages').innerHTML=total>1?'<button class="btn" data-dir="-1" '+(!page?'disabled':'')+'>上一頁</button> '+(page+1)+' / '+total+' <button class="btn" data-dir="1" '+(page+1>=total?'disabled':'')+'>下一頁</button>':'';
+ }
+ function reset(){page=0;list()}
+ el('List').onclick=e=>{const btn=e.target.closest('.symbol');if(!btn)return;const detail=btn.closest('tr').nextElementSibling;detail.hidden=!detail.hidden;btn.setAttribute('aria-expanded',String(!detail.hidden))};
+ el('Pages').onclick=e=>{if(e.target.dataset.dir){page+=Number(e.target.dataset.dir);list();el('Tabs').scrollIntoView({block:'center'})}};
+ el('Query').oninput=el('Sort').onchange=el('Type').onchange=reset;
+ for(const k of [0,1,6,2,4,5,3]){
+ const btn=document.createElement('button');btn.className='pick';btn.textContent=labels[k];btn.setAttribute('aria-pressed',String(k===0));
+ btn.onclick=()=>{metric=k;for(const item of el('Tabs').children)item.setAttribute('aria-pressed',String(item===btn));reset()};
+ el('Tabs').append(btn)}
+ async function compare(){
+ const token=++seq;el('Data').hidden=true;status.textContent='讀取兩日融資資料…';
+ if(a.value===b.value){status.textContent='請選擇兩個不同的交易日。';return}
+ try{
+ const [x,y]=await Promise.all([a,b].map(s=>get('margin/'+s.value)));
+ if(token!==seq||!root.isConnected)return;
+ if(!values(x.market).length||!values(y.market).length)throw Error();
+ rows=Array.from(new Set([...Object.keys(x.stocks),...Object.keys(y.stocks)]),code=>({code,name:names.get(code)||'',x:values(x.stocks[code]),y:values(y.stocks[code])}));
+ el('Market').innerHTML=summary(values(x.market),values(y.market),true);reset();status.textContent='';el('Data').hidden=false;
+ }catch{if(token===seq){status.innerHTML='兩日資料讀取失敗。 <button class="btn">重試</button>';status.querySelector('button').onclick=compare}}
+ }
+ try{
+ const [idx,quotes]=await Promise.all([get('margin/index'),get('market/latest').catch(()=>null)]);
+ names=new Map((quotes?.items||[]).filter(r=>r.market==='TWSE').map(r=>[r.code,r.name]));
+ const dates=idx.dates.slice().reverse();if(dates.length<2)throw Error();
+ for(const s of [a,b]){s.innerHTML=dates.map(d=>'<option>'+E(d)+'</option>').join('');s.onchange=compare}
+ a.selectedIndex=1;compare();
+ }catch{status.innerHTML='無法讀取交易日。 <button class="btn">重試</button>';status.querySelector('button').onclick=()=>{el('Tabs').replaceChildren();initMarginCompare(root)}}
+}
 function marginPage(){
- return '<section class="panel" style="padding:24px"><h2>上市融資查詢</h2><p>查詢大盤融資金額，或輸入上市股票名稱或代號查看個股融資資料。</p><label>股票名稱或代號 <input class="field" id="marginCode" placeholder="例如 台積電、2330；留白查大盤"></label> <label>觀察期間 <select class="field" id="marginWindow"><option value="10">10 個交易日</option><option value="20" selected>近一個月（20 個交易日）</option><option value="60">近一季（60 個交易日）</option><option value="120">近半年（120 個交易日）</option><option value="180">180 個交易日</option><option value="240">近一年（240 個交易日）</option></select></label> <button class="btn primary" id="marginRead">查詢</button><p>實際斷頭戶數、處分金額與斷頭比：證交所融資餘額日報未揭露。</p><div id="marginResults" aria-live="polite"></div></section>';
+ return marginCompare()+'<section class="panel" style="padding:24px"><h2>融資歷史明細</h2><p>查詢大盤融資金額，或輸入上市股票名稱或代號查看個股融資資料。</p><label>股票名稱或代號 <input class="field" id="marginCode" placeholder="例如 台積電、2330；留白查大盤"></label> <label>觀察期間 <select class="field" id="marginWindow"><option value="10">10 個交易日</option><option value="20" selected>近一個月（20 個交易日）</option><option value="60">近一季（60 個交易日）</option><option value="120">近半年（120 個交易日）</option><option value="180">180 個交易日</option><option value="240">近一年（240 個交易日）</option></select></label> <button class="btn primary" id="marginRead">查詢</button><p>實際斷頭戶數、處分金額與斷頭比：證交所融資餘額日報未揭露。</p><div id="marginResults" aria-live="polite"></div></section>';
 }
 document.addEventListener('click',async e=>{
  if(!e.target.closest('#marginRead'))return;
@@ -744,7 +827,7 @@ async function showPageDates(page,box){
  }
  box.textContent=notes.join('　｜　')||'資料日期未提供';
 }
-function render(){const idmap={overview:'overview',transactions:'transactions',tracking:'tracking',settings:'settings',data:'data',cathay:'cathay',about:'about',institutions:'institutions',etfSim:'etfSim',stockSearch:'stockSearch',activeETF:'activeETF',nqLive:'即時動態｜小那與台股',trend0050:'市場趨勢與0050產業',indexETF:'指數型 ETF 報酬試算',margin:'上市融資查詢',quiz:'小測驗',historyCrash:'歷史股災回顧區'};document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false');});$('#breadcrumbCurrent').textContent=navTitle();const main=$('#main');main.innerHTML=({overview,transactions,tracking,settings,data:dataPage,cathay:cathayPage,about:aboutPage,institutions:()=>window.TradeCompassInstitutional?.html()||'<div class="inst-loading">載入法人查詢模組中…</div>',etfSim:()=>window.TradeCompassETF?.html()||'ETF 試算模組載入中…',stockSearch:()=>window.TradeCompassMarket?.html()||'行情查詢模組載入中…',activeETF:()=>window.TradeCompassActiveETF?.html()||'主動 ETF 模組載入中…',nqLive:()=>window.TradeCompassNQ?.html()||'行情載入中…',trend0050:()=>window.TradeCompassTrend?.html()||'趨勢分析載入中…',indexETF:()=>window.TradeCompassIndexETF?.html()||'指數型 ETF 模組載入中…',quiz:quizPage,margin:marginPage,historyCrash:()=>window.TradeCompassHistoricalCrash?.html()||'歷史股災模組載入中…'})[active]();const dateBox=document.createElement("p");dateBox.className="fine";main.prepend(dateBox);dateBox.textContent="讀取資料日期中…";showPageDates(active,dateBox).catch(()=>{dateBox.textContent="資料日期未提供"});document.title=`${navTitle()}｜移動停利停損管理`;}
+function render(){const idmap={overview:'overview',transactions:'transactions',tracking:'tracking',settings:'settings',data:'data',cathay:'cathay',about:'about',institutions:'institutions',etfSim:'etfSim',stockSearch:'stockSearch',activeETF:'activeETF',nqLive:'即時動態｜小那與台股',trend0050:'市場趨勢與0050產業',indexETF:'指數型 ETF 報酬試算',margin:'上市融資查詢',quiz:'小測驗',historyCrash:'歷史股災回顧區'};document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false');});$('#breadcrumbCurrent').textContent=navTitle();const main=$('#main');main.innerHTML=({overview,transactions,tracking,settings,data:dataPage,cathay:cathayPage,about:aboutPage,institutions:()=>window.TradeCompassInstitutional?.html()||'<div class="inst-loading">載入法人查詢模組中…</div>',etfSim:()=>window.TradeCompassETF?.html()||'ETF 試算模組載入中…',stockSearch:()=>window.TradeCompassMarket?.html()||'行情查詢模組載入中…',activeETF:()=>window.TradeCompassActiveETF?.html()||'主動 ETF 模組載入中…',nqLive:()=>window.TradeCompassNQ?.html()||'行情載入中…',trend0050:()=>window.TradeCompassTrend?.html()||'趨勢分析載入中…',indexETF:()=>window.TradeCompassIndexETF?.html()||'指數型 ETF 模組載入中…',quiz:quizPage,margin:marginPage,historyCrash:()=>window.TradeCompassHistoricalCrash?.html()||'歷史股災模組載入中…'})[active]();if(active==="margin")initMarginCompare(main.querySelector("#mc"));const dateBox=document.createElement("p");dateBox.className="fine";main.prepend(dateBox);dateBox.textContent="讀取資料日期中…";showPageDates(active,dateBox).catch(()=>{dateBox.textContent="資料日期未提供"});document.title=`${navTitle()}｜移動停利停損管理`;}
 function openModal(kind,item=null){editing={kind,id:item?.id||null};const trade=kind==='trade';const v=item||{};const heading=trade?(item?'編輯交易紀錄':'新增交易紀錄'):(item?'編輯每日行情':'新增每日行情');
  const fields=trade?`<div class="form-group"><label for="mdate">成交日期 *</label><input id="mdate" type="date" class="field" required value="${E(v.date||today())}" /></div><div class="form-group"><label for="msymbol">股票代號 *</label><input id="msymbol" class="field" maxlength="20" placeholder="例如 0050" required value="${E(v.symbol||'')}" /></div><div class="form-group"><label for="mname">股票名稱（選填）</label><input id="mname" class="field" maxlength="60" placeholder="例如 元大台灣50" value="${E(v.name||'')}" /></div><div class="form-group"><label for="mside">方向 *</label><select class="field" id="mside"><option value="buy" ${v.side!=='sell'?'selected':''}>買進／加碼</option><option value="sell" ${v.side==='sell'?'selected':''}>賣出／減碼</option></select></div><div class="form-group"><label for="mshares">成交股數 *</label><input id="mshares" type="number" class="field" min="0.000001" step="any" required placeholder="100" value="${v.shares??''}" /></div><div class="form-group"><label for="mprice">每股成交價 *</label><input id="mprice" type="number" class="field" min="0.000001" step="any" required placeholder="100.00" value="${v.price??''}" /></div><div class="form-group"><label for="mfee">手續費（元）</label><input id="mfee" type="number" class="field" min="0" step="any" value="${v.fee??0}" /></div><div class="form-group"><label for="mtax">交易稅（元）</label><input id="mtax" type="number" class="field" min="0" step="any" value="${v.tax??0}" /></div><div class="form-group full"><label for="mnote">備註（選填）</label><input id="mnote" class="field" maxlength="200" placeholder="例如 回檔加碼" value="${E(v.note||'')}" /></div>`
  :`<div class="form-group"><label for="mdate">追蹤日期 *</label><input id="mdate" class="field" type="date" required value="${E(v.date||today())}" /></div><div class="form-group"><label for="msymbol">股票代號 *</label><input id="msymbol" class="field" maxlength="20" placeholder="例如 0050" required value="${E(v.symbol||stockFilter||'')}" /></div><div class="form-group"><label for="mhigh">當日最高價 *</label><input id="mhigh" type="number" class="field" min="0.000001" step="any" required value="${v.high??''}" /></div><div class="form-group"><label for="mlow">當日最低價 *</label><input id="mlow" type="number" class="field" min="0.000001" step="any" required value="${v.low??''}" /></div><div class="form-group full"><label for="mclose">當日收盤價（選填）</label><input id="mclose" type="number" class="field" min="0.000001" step="any" value="${v.close??''}" /></div>`;
