@@ -59,7 +59,7 @@
 <link rel="stylesheet" href="tools.css"/>
 <script src="institutional.js" defer></script>
 <script src="etf_simulator.js" defer></script>
-<script src="market.js?v=nqlive2" defer></script>
+<script src="market.js?v=trend-compare-20261220" defer></script>
 <script>
 /* Trade Compass v1.4.9 - IndexedDB public holdings cache.
  * This cache never requests issuer websites: it stores already verified published
@@ -800,7 +800,7 @@ async function showPageDates(page,box){
  if(['tracking','overview','data'].includes(page))notes.push('最近本機行情紀錄 '+latest([...(db.quotes||[]),...(db.manualPrices||[]),...(db.intradayPrices||[])]));
  if(page==='overview')notes.push('已讀取公開行情日 '+latest(portfolioQuotes.rows));
  if(page==='data')notes.push('最近備份 '+(db.lastBackupAt?new Date(db.lastBackupAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'尚無紀錄'));
- const fixed={nqLive:'動態行情與日線驗證分開顯示，兩地交易時段不同。',trend0050:'大盤動能與成分股收盤價｜個股比較以選定日期為準，全球指標顯示最新觀測期。',quiz:'功能更新日期 2026/11/21｜新增台股歷史走勢小測驗',margin:'證交所 MI_MARGN｜每日台灣時間 21:01 預定更新',settings:'策略設定依本機儲存內容',cathay:'依輸入金額與費率即時計算',etfSim:'依投入金額與報酬率假設即時計算',about:'網站使用說明'};
+ const fixed={nqLive:'動態行情與日線驗證分開顯示，兩地交易時段不同。',trend0050:'大盤動能、雙日期市場指標與0050權重比較｜另附最新全球觀測值。',quiz:'功能更新日期 2026/11/21｜新增台股歷史走勢小測驗',margin:'證交所 MI_MARGN｜每日台灣時間 21:01 預定更新',settings:'策略設定依本機儲存內容',cathay:'依輸入金額與費率即時計算',etfSim:'依投入金額與報酬率假設即時計算',about:'網站使用說明'};
  if(fixed[page])notes.push(fixed[page]);
  if(page==='institutions'||page==='stockSearch'){
  const obj=await archiveForDates(page==='institutions'?'institutional/status':'market/latest');
