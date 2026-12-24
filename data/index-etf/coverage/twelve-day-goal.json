@@ -1,15 +1,16 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-23T18:12:42.308315+00:00",
+  "generatedAt": "2026-12-24T17:56:08.014939+00:00",
   "goal": "各ETF至少12個不同交易日期的實際持股快照",
   "funds": {
     "0050": {
       "etf": "0050",
       "targetTradingDates": 12,
-      "availableTradingDates": 28,
+      "availableTradingDates": 29,
       "remainingToTarget": 0,
       "targetReached": true,
       "latestTwelveDates": [
+        "2026-12-24",
         "2026-12-23",
         "2026-12-22",
         "2026-12-21",
@@ -20,12 +21,12 @@
         "2026-12-14",
         "2026-12-11",
         "2026-12-10",
-        "2026-12-09",
-        "2026-12-08"
+        "2026-12-09"
       ],
       "earliestAvailableDate": "2026-11-13",
-      "latestAvailableDate": "2026-12-23",
+      "latestAvailableDate": "2026-12-24",
       "sourceTypesByDate": {
+        "2026-12-24": "third_party",
         "2026-12-23": "third_party",
         "2026-12-22": "third_party",
         "2026-12-21": "third_party",
@@ -36,18 +37,18 @@
         "2026-12-14": "third_party",
         "2026-12-11": "third_party",
         "2026-12-10": "third_party",
-        "2026-12-09": "third_party",
-        "2026-12-08": "third_party"
+        "2026-12-09": "third_party"
       },
       "note": "只計入真正通過驗證且已保存的不同持股日期；不會複製或推估歷史股數。"
     },
     "006208": {
       "etf": "006208",
       "targetTradingDates": 12,
-      "availableTradingDates": 40,
+      "availableTradingDates": 41,
       "remainingToTarget": 0,
       "targetReached": true,
       "latestTwelveDates": [
+        "2026-12-24",
         "2026-12-23",
         "2026-12-22",
         "2026-12-21",
@@ -58,12 +59,12 @@
         "2026-12-14",
         "2026-12-11",
         "2026-12-10",
-        "2026-12-09",
-        "2026-12-08"
+        "2026-12-09"
       ],
       "earliestAvailableDate": "2026-10-29",
-      "latestAvailableDate": "2026-12-23",
+      "latestAvailableDate": "2026-12-24",
       "sourceTypesByDate": {
+        "2026-12-24": "official",
         "2026-12-23": "official",
         "2026-12-22": "official",
         "2026-12-21": "official",
@@ -74,18 +75,18 @@
         "2026-12-14": "official",
         "2026-12-11": "official",
         "2026-12-10": "official",
-        "2026-12-09": "official",
-        "2026-12-08": "official"
+        "2026-12-09": "official"
       },
       "note": "只計入真正通過驗證且已保存的不同持股日期；不會複製或推估歷史股數。"
     },
     "009816": {
       "etf": "009816",
       "targetTradingDates": 12,
-      "availableTradingDates": 28,
+      "availableTradingDates": 29,
       "remainingToTarget": 0,
       "targetReached": true,
       "latestTwelveDates": [
+        "2026-12-24",
         "2026-12-23",
         "2026-12-22",
         "2026-12-21",
@@ -96,12 +97,12 @@
         "2026-12-14",
         "2026-12-11",
         "2026-12-10",
-        "2026-12-09",
-        "2026-12-08"
+        "2026-12-09"
       ],
       "earliestAvailableDate": "2026-11-13",
-      "latestAvailableDate": "2026-12-23",
+      "latestAvailableDate": "2026-12-24",
       "sourceTypesByDate": {
+        "2026-12-24": "third_party",
         "2026-12-23": "third_party",
         "2026-12-22": "third_party",
         "2026-12-21": "third_party",
@@ -112,8 +113,7 @@
         "2026-12-14": "third_party",
         "2026-12-11": "third_party",
         "2026-12-10": "third_party",
-        "2026-12-09": "third_party",
-        "2026-12-08": "third_party"
+        "2026-12-09": "third_party"
       },
       "note": "只計入真正通過驗證且已保存的不同持股日期；不會複製或推估歷史股數。"
     }
