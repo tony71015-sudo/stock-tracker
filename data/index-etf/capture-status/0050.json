@@ -1,8 +1,8 @@
 {
   "etf": "0050",
-  "checkedAt": "2026-12-24T17:55:40.429749+00:00",
+  "checkedAt": "2026-12-25T17:55:55.047213+00:00",
   "snapshotsParsed": 1,
-  "newSnapshots": 1,
+  "newSnapshots": 0,
   "errors": [
     "official https://www.yuantaetfs.com/product/detail/0050/ratio: ValueError: Yuanta: explicit fund stock observation date unavailable"
   ],

@@ -1,8 +1,8 @@
 {
   "etf": "009816",
-  "checkedAt": "2026-12-24T17:56:07.411622+00:00",
+  "checkedAt": "2026-12-25T17:56:25.521444+00:00",
   "snapshotsParsed": 1,
-  "newSnapshots": 1,
+  "newSnapshots": 0,
   "errors": [
     "official https://www.kgifund.com.tw/Fund/Detail?fundID=J023: ValueError: Official page exposes no verified full-position shares; do not parse top 10 as complete"
   ],
