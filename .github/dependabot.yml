@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # GitHub's own Dependabot creates reviewable action-version update PRs.
+  # This needs no OpenAI API credits, but does not change production financial data.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "03:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies

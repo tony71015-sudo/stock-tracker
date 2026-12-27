@@ -27,3 +27,19 @@ jobs:
         run: python -B scripts/validate_site.py .
       - name: Verify 0050 dividend parser and missing-data safety
         run: python -m unittest discover -s tests -p 'test_refresh_0050_dividends.py' -v
+      - name: Stage a preview with the same public assets as deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _site/data
+          for file in index.html institutional.js institutional.css etf_simulator.js market.js active_etf.js index_etf.js index_etf_returns.js historical_crash.js tools.css; do
+            if [ -f "$file" ]; then cp "$file" _site/; fi
+          done
+          for dataset in institutional market active-etf index-etf history; do
+            if [ -d "data/$dataset" ]; then cp -R "data/$dataset" "_site/data/$dataset"; fi
+          done
+          touch _site/.nojekyll
+      - name: Verify the free optimized preview can still pass offline tests
+        run: |
+          bash scripts/minify_pages_assets.sh _site
+          python -B scripts/validate_site.py _site
