@@ -1,15 +1,16 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T19:00:37.038308+00:00",
+  "generatedAt": "2027-01-01T19:02:19.801068+00:00",
   "goal": "各ETF至少12個不同交易日期的實際持股快照",
   "funds": {
     "0050": {
       "etf": "0050",
       "targetTradingDates": 12,
-      "availableTradingDates": 32,
+      "availableTradingDates": 33,
       "remainingToTarget": 0,
       "targetReached": true,
       "latestTwelveDates": [
+        "2026-12-31",
         "2026-12-30",
         "2026-12-29",
         "2026-12-28",
@@ -20,12 +21,12 @@
         "2026-12-18",
         "2026-12-17",
         "2026-12-16",
-        "2026-12-15",
-        "2026-12-14"
+        "2026-12-15"
       ],
       "earliestAvailableDate": "2026-11-13",
-      "latestAvailableDate": "2026-12-30",
+      "latestAvailableDate": "2026-12-31",
       "sourceTypesByDate": {
+        "2026-12-31": "third_party",
         "2026-12-30": "third_party",
         "2026-12-29": "third_party",
         "2026-12-28": "third_party",
@@ -36,8 +37,7 @@
         "2026-12-18": "third_party",
         "2026-12-17": "third_party",
         "2026-12-16": "third_party",
-        "2026-12-15": "third_party",
-        "2026-12-14": "third_party"
+        "2026-12-15": "third_party"
       },
       "note": "只計入真正通過驗證且已保存的不同持股日期；不會複製或推估歷史股數。"
     },
