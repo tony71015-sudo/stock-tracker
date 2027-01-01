@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-31T20:28:43.780974+00:00",
+  "updatedAt": "2027-01-01T20:46:43.888500+00:00",
   "funds": {
     "0050": {
       "name": "元大台灣50",
@@ -37,11 +37,12 @@
         "2026-12-24",
         "2026-12-28",
         "2026-12-29",
-        "2026-12-30"
+        "2026-12-30",
+        "2026-12-31"
       ],
-      "verifiedPortfolioCount": 32,
-      "portfolioLatest": "2026-12-30",
-      "indexDatesListed": 32,
+      "verifiedPortfolioCount": 33,
+      "portfolioLatest": "2026-12-31",
+      "indexDatesListed": 33,
       "priceFileExists": true,
       "priceRowCountIfRowsSchema": 5783,
       "dividendPolicy": "distributes",
